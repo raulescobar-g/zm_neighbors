@@ -7,9 +7,10 @@ import math
 import re
 import unittest
 from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 
-from tools import build, iwmap, level, points, stage_map, stage_markers
+from tools import build, furnish, iwmap, level, points, stage_map, stage_markers
 from tools import check_routes as nav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,21 @@ class GeneratedLevel(unittest.TestCase):
         self.assertEqual(self.source, build.serialize(build.build_level()))
         self.assertEqual(self.data, json.loads((ROOT / build.MARKERS).read_text()))
         self.assertEqual(self.map.world.brushes, len(self.scene.solids))
-        self.assertGreater(self.map.world.brushes, 2000)
+        self.assertGreater(self.map.world.brushes, 1600)
+        expected = Counter((m.asset, iwmap.vector(m.origin), m.yaw, m.scale) for m in self.scene.models)
+        placed = Counter(
+            (
+                e.fields["model"],
+                e.fields["origin"],
+                int(e.fields["angles"].split()[1]),
+                float(e.fields["modelscale"]),
+            )
+            for e in self.map.entities
+            if e.kind == "misc_model"
+        )
+        self.assertEqual(placed, expected)
+        self.assertEqual({m.prop for m in self.scene.models}, set(furnish.CATALOG))
+        self.assertGreater(sum(v["triangles"] for v in furnish.CATALOG.values()), 650_000)
         self.assertEqual(len({s.bounds for s in self.scene.solids}), self.map.world.brushes)
         self.assertEqual(self.map.header.count("iwmap 4"), 1)
         self.assertNotIn("misc_prefab", self.source)
@@ -43,7 +58,7 @@ class GeneratedLevel(unittest.TestCase):
     def test_every_exported_face_has_inward_winding(self):
         blocks = self.map.world.raw.split("// brush ")[1:]
         self.assertEqual(len(blocks), len(self.scene.solids))
-        for solid, block in zip(self.scene.solids, blocks):
+        for solid, block in zip(self.scene.solids, blocks, strict=True):
             faces = FACE.findall(block)
             self.assertEqual(len(faces), 10 if solid.form.startswith("round_") else 6)
             mid = [(solid.bounds[i] + solid.bounds[i + 3]) / 2 for i in range(3)]
@@ -85,6 +100,10 @@ class GeneratedLevel(unittest.TestCase):
             self.assertIn(") " + material + " ", volume.raw)
             for zone in self.data["zones"]:
                 self.assertTrue(all(nav.contains(s["origin"], bounds) for s in zone["spawns"]))
+        self.assertEqual(self.map.world.fields["ssi"], "default_day")
+        self.assertEqual(self.map.world.fields["skyboxmodel"], "skybox_default_day")
+        self.assertEqual(counts["misc_volume_decal"], 0)
+        self.assertTrue(all(min(light.rgb) > 0.75 for light in self.scene.lights))
         self.assertEqual(counts["light"], len(self.scene.lights))
         self.assertEqual(counts["reflection_probe"], len(self.scene.probes))
         for point in [light.pos for light in self.scene.lights] + [p for p, _ in self.scene.probes]:
@@ -99,6 +118,7 @@ class GeneratedLevel(unittest.TestCase):
     def test_authored_homes_and_quest_props(self):
         for owner in ("raul", "maya", "luis", "eddie"):
             self.assertGreater(sum(s.label.startswith(owner + "/") for s in self.scene.solids), 100)
+            self.assertGreater(len({m.prop for m in self.scene.models if m.room.startswith(owner + "/")}), 12)
         expected = ["kitchen", "raul", "maya", "luis", "eddie"]
         for owner, device in zip(expected, self.data["quest"], strict=True):
             self.assertTrue(
@@ -138,7 +158,26 @@ class GeneratedLevel(unittest.TestCase):
             opened = [v + vec[k % 3] for k, v in enumerate(door["bounds"])]
             self.assertFalse(overlaps(door["bounds"], opened))
             if key != "return":
-                self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + 112)
+                self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + level.HEAD)
+
+    def test_glazed_doors_fill_only_the_planned_gate(self):
+        def volume(b):
+            return math.prod(b[i + 3] - b[i] for i in range(3))
+
+        for door in self.data["doors"]:
+            key = stage_markers.LINKS[door["from"], door["to"]]
+            bounds = door["bounds"]
+            parts = []
+            for brush in stage_markers.door_brushes(key, bounds):
+                corners = [
+                    tuple(map(float, pt.split())) for a, b, c, _ in FACE.findall(brush) for pt in (a, b, c)
+                ]
+                self.assertTrue(all(nav.contains(p, bounds) for p in corners))
+                axes = tuple(zip(*corners, strict=True))
+                part = tuple(map(min, axes)) + tuple(map(max, axes))
+                self.assertFalse(any(overlaps(part, prev) for prev in parts))
+                parts.append(part)
+            self.assertAlmostEqual(sum(map(volume, parts)), volume(bounds))
 
     def test_each_stair_flight(self):
         for prefix, ascending in (("court/main stairs", True), ("return/fire escape", False)):
@@ -148,11 +187,21 @@ class GeneratedLevel(unittest.TestCase):
                 if s.label == prefix and s.surface == "tread" and s.bounds[5] - s.bounds[2] == 2
             ]
             self.assertEqual(len(treads), 20)
-            self.assertEqual(
-                [b[5] for b in treads], list(range(8, 161, 8) if ascending else range(152, -1, -8))
-            )
-            for b in treads:
-                self.assertEqual(sorted((b[3] - b[0], b[4] - b[1])), [12, 128] if ascending else [12, 120])
+            edges = [s.bounds for s in self.scene.solids if s.label == prefix and s.surface == "nosing"]
+            self.assertEqual(len(edges), len(treads))
+            heights = [0 if ascending else level.STOREY] + [b[5] for b in treads]
+            self.assertEqual(heights[-1], level.STOREY if ascending else 0)
+            for bottom, top in pairwise(heights):
+                rise = (top - bottom) * (1 if ascending else -1)
+                self.assertTrue(0 < rise <= nav.STEP)
+                self.assertLess(abs(rise - level.STOREY / 20), 1)
+            axis = 0 if ascending else 1
+            for b, edge in zip(treads, edges, strict=True):
+                self.assertEqual(b[2::3], edge[2::3])
+                self.assertEqual(b[1 - axis :: 3], edge[1 - axis :: 3])
+                self.assertEqual(b[1 - axis + 3] - b[1 - axis], 96 if ascending else 90)
+                self.assertEqual(b[axis], edge[axis + 3])
+                self.assertEqual(b[axis + 3] - edge[axis], 9)
 
 
 class Paths(unittest.TestCase):

@@ -369,6 +369,8 @@ def compose(art, template, data, root, overrides):
         world = world[: world.rindex("}")] + clip + "}\n"
     setup = {e.kind: e for e in template.entities if e.kind in SETUP}
     supplied = {e.kind for e in art.entities}
+    if art.world.fields.get("skyboxmodel"):
+        supplied.add("misc_skybox")
     kept = [_LAYER.sub("", e.raw) for e in template.entities if e.kind in SETUP and e.kind not in supplied]
     artwork = [
         _with_defaults(e, setup[e.kind].fields) if e.kind in setup and e.kind == "volume_sun" else e.raw

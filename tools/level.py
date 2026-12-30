@@ -1,7 +1,7 @@
-"""Measured floor plans -> an editable, brush-based BO3 survival level.
+"""Measured floor plans -> the surrounding structure of the BO3 survival level.
 
 Horizontal inputs are inches on the original plan (+Y south). Heights, lights
-and interactive props use game units. Only emit whole Radiant coordinates.
+and interactive props use game units. Keep sub-inch measurements on the Radiant grid.
 """
 
 from __future__ import annotations
@@ -16,56 +16,57 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAN = json.loads((ROOT / "data/apartments.json").read_text(encoding="utf-8"))
 # The two original homes occupy opposite corners of the new complex.
 # Offsets use plan inches horizontally and world units vertically.
-DX, DY, STOREY = 452, -183, 160
-SCALE = 2
-HEAD = 108
-CEILING = {"raul": 128, "eddie": 136}
-# Use material identifiers resolved by the owner's local Mod Tools database.
+DX, DY, STOREY = 452, -183, 192
+SCALE = 1.5
+HEAD = 120
+ENTRY_HEAD = 144
+CEILING = {"raul": 162, "eddie": 171, "maya": 162, "luis": 171}
+# nb_* finishes ship as source in art/. Other names resolve in Mod Tools.
 MATERIALS = {
-    "plaster": "t7_plaster_cracked_light_01",
-    "blue": "t7_plaster_smooth_dirty_01_blue_pale_wet",
-    "brick": "t7_brick_worn_heavy_grout_red",
-    "outside": "t7_concrete_wall_weathered_01_wet",
-    "cement": "t7_concrete_trowelled",
-    "pavers": "t7_concrete_tiles_2x2_dirty_01_wet",
-    "slab": "t7_concrete_floor_garage_cracked_wet_nw",
-    "wood": "t7_wood_planks_worn",
-    "teak": "t7_wood_planks_damaged_teak",
-    "oak": "t7_wood_worn_dark_oak",
-    "veneer": "t7_wood_plywood_bare",
-    "beams": "t7_wood_beam_worn_oak",
-    "trim": "t7_wood_trim_dark_brown",
-    "tiles": "t7_ceramic_tiles_16x16",
-    "porcelain": "t7_ceramic_tile_shower_white_cracks",
-    "tile_red": "t7_ceramic_tile_shower_red",
-    "carpet": "t7_concrete_wall_dark_01",
-    "steel": "t7_metal_worn_iron_dark",
-    "black": "t7_metal_graphite_matte_black",
-    "alloy": "t7_metal_bare_tungsten_brushed_2_worn",
-    "rust": "t7_metal_paint_rust_brown",
+    "plaster": "nb_cream",
+    "blue": "nb_shell",
+    "ceiling": "nb_chalk",
+    "brick": "nb_shell",
+    "outside": "nb_mist",
+    "cement": "nb_concrete",
+    "pavers": "nb_concrete",
+    "slab": "nb_slab",
+    "wood": "nb_planks",
+    "teak": "nb_walnut",
+    "oak": "nb_oak",
+    "beams": "nb_walnut_dark",
+    "trim": "nb_frame",
+    "tiles": "nb_tile",
+    "porcelain": "nb_porcelain",
+    "carpet": "nb_blanket",
+    "steel": "nb_rail",
+    "black": "nb_monitor",
+    "alloy": "nb_aluminum",
+    "rust": "nb_gilt",
     "shutter": "t7_metal_garage_door_rollup_01_bare_wet",
-    "tread": "t7_metal_floor_catwalk_reinforced",
-    "ribbed": "t7_metal_corrugated_rust",
-    "enamel": "t7_metal_paint_worn_grey",
-    "streaks": "t7_glass_dirty_streaks",
-    "glass": "t7_glass_plain_cracked",
-    "luminous": "t7_glass_window_warehouse_backlit",
-    "screen": "t7_glass_plain_opaque",
+    "tread": "nb_slab",
+    "nosing": "nb_rail",
+    "ribbed": "nb_rail",
+    "enamel": "nb_frame",
+    "glass": "glass_clear",
+    "luminous": "nb_paper",
     "asphalt": "t7_asphalt_damaged_dark_wet_nw",
     "sky": "sky",
     "clip": "clip_full",
     "seal": "caulk",
+    "lawn": "nb_lawn",
+    "pane": "nb_slate",
 }
 
 
 def xy(x, y):
-    return (round((x - 320) * SCALE), round((120 - y) * SCALE))
+    return (round((x - 320) * SCALE, 4), round((120 - y) * SCALE, 4))
 
 
 def bounds(x0, y0, z0, x1, y1, z1):
     x, y = xy(x0, y1)
     u, v = xy(x1, y0)
-    return (x, y, round(z0), u, v, round(z1))
+    return (x, y, round(z0, 4), u, v, round(z1, 4))
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class Level:
     def __init__(self):
         self.solids = []
         self.lights = []
+        self.models = []
         self.group = "shell"
         self._seen = set()
         self.offset = (0, 0, 0)
@@ -107,7 +109,10 @@ class Level:
         self.raw(surface, bounds(x + dx, y + dy, z + dz, u + dx, v + dy, h + dz), form)
 
     def raw(self, surface, coords, form="box"):
-        if surface not in MATERIALS or min(b - a for a, b in zip(coords, coords[3:])) < 1:
+        if (
+            surface not in MATERIALS
+            or min(b - a for a, b in zip(coords[:3], coords[3:], strict=True)) < 0.125
+        ):
             raise ValueError(f"{self.group} invalid {surface} {coords}")
         if coords in self._seen:
             raise ValueError(f"{self.group} duplicate solid {coords}")
@@ -128,7 +133,7 @@ class Level:
 def strips(points):
     """Disjoint, axis-aligned slabs, including concave room outlines."""
     depths = sorted({p[1] for p in points})
-    edges = list(zip(points, points[1:] + points[:1]))
+    edges = list(zip(points, points[1:] + points[:1], strict=True))
     if any(a != c and b != d for (a, b), (c, d) in edges):
         raise ValueError("Unexpected diagonal plan edge")
     for y, v in pairwise(depths):
@@ -168,19 +173,20 @@ def architecture(level, owner):
         for a, b, c, d in strips(room["pts"]):
             level.add("pavers" if room["outdoor"] else floor, a, b, -12, c, d, 0)
             if not room["outdoor"]:
-                level.add("cement", a, b, ceiling, c, d, ceiling + 12)
+                level.add("ceiling", a, b, ceiling, c, d, ceiling + 12)
 
     for wall in plan["walls"]:
         _measured_wall(level, owner, wall, ceiling)
 
     if owner == "raul":
         level.group = "raul/kitchen threshold"
-        # A damaged divider converts the open kitchen into the first buy.
-        for x, u in ((124.25, 156), (200, 270.5)):
-            level.add("brick", x, 334, 0, u, 340, 128)
-            level.add("steel", x, 333, 98, u, 341, 103)
-        level.add("steel", 156, 334, 112, 200, 340, 128)
-        level.add("luminous", 166, 332, 115, 190, 334, 120)
+        # A full-width retracting partition keeps the kitchen open after
+        # purchase. The header and the pocket beside the coffee bar stay put.
+        level.add("plaster", 124.25, 335.75, 0, 154, 337, ceiling)
+        level.add("trim", 152.5, 335, 0, 154, 337.5, ceiling)
+        level.add("trim", 269.75, 335, 0, 270.5, 337.5, ceiling)
+        level.add("glass", 154, 335.5, HEAD, 269.75, 337, ceiling)
+        level.add("trim", 154, 335, HEAD, 269.75, 337.5, HEAD + 3)
 
 
 def _measured_wall(level, owner, wall, ceiling):
@@ -197,6 +203,8 @@ def _measured_wall(level, owner, wall, ceiling):
     finish = "plaster" if owner == "raul" else "blue"
     if wall["pos"] == "garage" or wall["neg"] == "garage" or (owner == "raul" and key in ("w20", "w27")):
         finish = "cement"
+    if owner == "raul" and key in ("w21", "w22"):
+        finish = "plaster"
     # Outer walls also cover the roof slab edges.
     height = ceiling + 12 if outer else ceiling
 
@@ -210,8 +218,8 @@ def _measured_wall(level, owner, wall, ceiling):
             return
         span(finish, p, q, 0, height)
         if q - p > 1:
-            span("trim" if not outer else "steel", p, q, 0, 5, 0.5)
-            span("oak" if owner == "raul" else "steel", p, q, ceiling - 5, ceiling, 0.5)
+            span("trim", p, q, 0, 6.75, 0.5)
+            span("trim", p, q, 6.75, 7.5, 0.32)
 
     cuts = []
     override = CUTS.get((owner, key), ())
@@ -229,23 +237,24 @@ def _measured_wall(level, owner, wall, ceiling):
     prev = start - wall["ext0"]
     for p, q, kind in sorted(cuts):
         solid(prev, p)
-        top = 112 if kind in ("gate", "shutter") else HEAD
-        span(finish, p, q, top, height)
-        span("steel" if outer else "trim", p - 1.5, q + 1.5, top, top + 4, 1.5)
-        sill = 32 if kind == "window" else 0
-        for j, k in ((p - 1.5, p), (q, q + 1.5)):
-            span("steel" if outer else "trim", j, k, sill, top, 1.5)
+        top = 139.5 if kind == "window" else HEAD
+        if owner == "raul" and key == "w18" and kind == "gate":
+            top = ENTRY_HEAD
+        span(finish, p, q, top + 2, height)
+        span("trim", p - 1.5, q + 1.5, top, top + 4, 1.5)
+        sill = 42 if kind == "window" else 0
+        lip = 0 if kind == "gate" else 0.25
+        for j, k in ((p - 1.5, p + lip), (q - lip, q + 1.5)):
+            span("trim", j, k, sill, top, 1.5)
         if kind == "window":
             span(finish, p, q, 0, sill)
-            span("oak", p - 1, q + 1, sill - 3, sill, 2)
-            span("glass", p, q, sill, top, 0.5 - half)
-            span("black", (p + q) / 2 - 1, (p + q) / 2 + 1, sill, top, 1 - half)
-            span("steel", p, q, 67, 70, 1 - half)
-            # Boards bolted to the outside of the damaged windows.
-            exterior = -1 if center < 100 else 1
-            for i, z in enumerate((40, 59, 88)):
-                side = exterior * (half + 1)
-                span("beams" if i != 1 else "teak", p - 3, q + 3, z, z + 7, 1 - half, side)
+            span("trim", p - 1, q + 1, sill - 2, sill, 1.7)
+            span("glass", p, q, sill, top, 0.35 - half)
+            if q - p > 50:
+                mid = (p + q) / 2
+                span("trim", mid - 0.9, mid + 0.9, sill, top, 1.25 - half)
+            span("trim", p, q, 94, 96, 1.2 - half)
+            span("steel", p, q, 107, 108, 0.6 - half)
         if kind == "shutter":
             span("shutter", p, q, 0, top, 1 - half)
             for z in range(9, top, 16):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import iwmap, stage
+from tools import art_assets, iwmap, stage
 from tools import stage_map as maps
 from tools import stage_markers as markers
 
@@ -257,8 +258,10 @@ class Staging(unittest.TestCase):
     def test_real_project_in_synthetic_local_usermap(self):
         # Exercise the complete shipped brush file, with the actor class used
         # by the usermap template in addition to the older factory variant.
-        template = dummy_template().replace(
-            "actor_spawner_zm_factory_zombie", "actor_spawner_zm_usermap_zombie"
+        template = (
+            dummy_template([iwmap.entity("old/sky", "misc_skybox", {"model": "night_sky"})])
+            .replace("actor_spawner_zm_factory_zombie", "actor_spawner_zm_usermap_zombie")
+            .replace('"gravity" "770"', '"gravity" "770"\n"lutmaterial" "night_lut"\n"fsi" "night_fog"')
         )
         write(self.root, stage.MAP, template.replace("\n", "\r\n"))
         with patch.object(stage, "PROJECT", ROOT):
@@ -267,7 +270,22 @@ class Staging(unittest.TestCase):
         doc = maps.parse_map(text)
         source = maps.read_art((ROOT / stage.MAP).read_text())
         self.assertEqual(source.world.brushes, doc.world.brushes)
-        self.assertEqual(doc.world.fields["ssi"], "zm_factory")
+        self.assertEqual(doc.world.fields["ssi"], "default_day")
+        self.assertEqual(doc.world.fields["wsi"], "default_day")
+        self.assertEqual(doc.world.fields["skyboxmodel"], "skybox_default_day")
+        self.assertEqual(doc.world.fields["lutmaterial"], "luts_t7_default")
+        self.assertEqual(doc.world.fields["fsi"], "default")
+        self.assertNotIn("night_", text)
+        gdt = (self.root / art_assets.GDT).read_text()
+        models = {e.fields["model"] for e in doc.entities if e.kind == "misc_model"}
+        self.assertEqual(models, {p.stem for p in (self.root / art_assets.MODELS).glob("*.XMODEL_BIN")})
+        self.assertGreater(len(models), 100)
+        for model in models:
+            self.assertIn(f'"{model}" ( "xmodel.gdf" )', gdt)
+            with (self.root / art_assets.MODELS / (model + ".XMODEL_BIN")).open("rb") as data:
+                self.assertEqual(data.read(5), b"*LZ4*")
+        for image in (ROOT / "art/textures").glob("*.tif"):
+            self.assertEqual((self.root / art_assets.TEXTURES / image.name).read_bytes(), image.read_bytes())
         self.assertNotIn("discarded_geometry", text)
         self.assertEqual(text.count('"classname" "actor_spawner_zm_usermap_zombie"'), 7)
         self.assertEqual(text.count('"script_noteworthy" "riser_location"'), 31)
@@ -278,6 +296,87 @@ class Staging(unittest.TestCase):
                 self.assertIn(") volume ", e.raw)
         stage.stage(self.root, restore=True, apply=True)
         self.assertEqual((self.root / stage.MAP).read_text(), template)
+
+        self.assertFalse((self.root / art_assets.GDT).exists())
+        for folder in (art_assets.TEXTURES, art_assets.MODELS):
+            self.assertEqual(list((self.root / folder).iterdir()), [])
+
+    def test_asset_safety_dry_run_recovery_and_unrelated_files(self):
+        model = art_assets.MODELS + "/nb_test.XMODEL_BIN"
+        files = {model: b"synthetic", art_assets.GDT: b"definitions"}
+        with patch.object(art_assets, "convert", return_value=files):
+            stage.stage(self.root)
+            self.assertEqual(file_tree(self.root), self.before)
+            write(self.root, model, b"pre-existing")
+            with self.assertRaisesRegex(ValueError, "Pre-existing"):
+                stage.stage(self.root, apply=True)
+            self.assertFalse((self.root / stage.BACKUP).exists())
+            self.assertEqual((self.root / model).read_bytes(), b"pre-existing")
+            (self.root / model).unlink()
+            stage.stage(self.root, apply=True)
+            snapshot = file_tree(self.root)
+            stage.stage(self.root, apply=True)
+            self.assertEqual(file_tree(self.root), snapshot)
+            # A missing output is repairable. A modified one belongs to the editor.
+            (self.root / model).unlink()
+            stage.stage(self.root, apply=True)
+            self.assertEqual(file_tree(self.root), snapshot)
+            write(self.root, art_assets.GDT, b"edited")
+            for restore in (True, False):
+                with self.assertRaisesRegex(ValueError, "Local edits"):
+                    stage.stage(self.root, restore=restore, apply=True)
+            write(self.root, art_assets.GDT, b"definitions")
+        other = art_assets.TEXTURES + "/unrelated.tif"
+        write(self.root, other, b"retain")
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertFalse((self.root / art_assets.GDT).exists())
+        self.assertFalse((self.root / model).exists())
+        self.assertEqual((self.root / other).read_bytes(), b"retain")
+
+    def test_bad_texture_aborts_before_writing_anything(self):
+        write(self.project, stage.MAP, fake_map("nb_planks", []))
+        write(self.project, "art/models.json", "{}")
+        write(self.project, "art/materials.json", '{"nb_planks":{"color":"nb_planks","surface":"wood"}}')
+        write(
+            self.project,
+            "art/textures/nb_planks.tif",
+            (ROOT / "art/textures/nb_planks.tif").read_bytes()[:500],
+        )
+        for apply in (False, True):
+            with self.subTest(apply=apply):
+                with self.assertRaisesRegex(ValueError, "TIFF.+nb_planks"):
+                    stage.stage(self.root, apply=apply)
+                self.assertEqual(self.before, file_tree(self.root))
+
+    def test_rollback_removes_only_created_assets_and_rejects_untrusted_paths(self):
+        model = art_assets.MODELS + "/nb_test.XMODEL_BIN"
+        files = {model: b"synthetic", art_assets.GDT: b"definitions"}
+        original = stage._atomic_write
+
+        def fail_gsc(path, data):
+            if path == self.root / stage.GSC:
+                raise OSError("test locked GSC")
+            original(path, data)
+
+        with patch.object(art_assets, "convert", return_value=files):
+            with (
+                patch.object(stage, "_atomic_write", side_effect=fail_gsc),
+                self.assertRaisesRegex(OSError, "test locked GSC"),
+            ):
+                stage.stage(self.root, apply=True)
+            for name in files:
+                self.assertFalse((self.root / name).exists())
+            for name in stage.TARGETS:
+                self.assertEqual((self.root / name).read_bytes(), self.before[name])
+            stage.stage(self.root, apply=True)
+        record = self.root / stage.BACKUP / "manifest.json"
+        manifest = json.loads(record.read_text())
+        manifest["generated"][stage.CSC] = stage._digest(self.before[stage.CSC])
+        record.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "Invalid generated"):
+            stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual((self.root / stage.CSC).read_bytes(), self.before[stage.CSC])
+        self.assertTrue((self.root / model).exists())
 
     def test_repeat_restore_and_restage(self):
         stage.stage(self.root, apply=True)

@@ -17,3 +17,7 @@ Thumbs.db
 *.d3dbsp
 *.map.bak
 *.map~
+/model_export/
+/texture_assets/
+/source_data/
+*.[Xx][Mm][Oo][Dd][Ee][Ll]_[Bb][Ii][Nn]

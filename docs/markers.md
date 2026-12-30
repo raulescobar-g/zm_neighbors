@@ -4,11 +4,11 @@
 
 ## Space and ownership
 
-World coordinates are Radiant units, +X east, +Y north and +Z up. The apartment plan uses inches with +Y south. The conversion is `X = 2 × (x − 320)`, `Y = 2 × (120 − y)`. Plan offsets in the east wing are `(452, −183)`. Floors have world Z values 0 and 160. Positive yaw faces the customer for a machine, or the direction of view for a spawn. Zero degrees faces east, 90 north, 180 west and 270 south.
+World coordinates are Radiant units, +X east, +Y north and +Z up. The apartment plan uses inches with +Y south. Add the east wing offset `(452, −183)` to local plan coordinates for Maya and Eddie. Then use `X = 1.5 × (x − 320)` and `Y = 1.5 × (120 − y)`. Floors are at world Z 0 and 192. Heights in [points.py](../tools/points.py) are already in world units. A machine faces its customer and a spawn faces the direction of view. Zero degrees faces east, 90 north, 180 west and 270 south.
 
 A point is `[x,y,z]`. A placement is an object such as `{"origin":[-310,-256,4],"yaw":90}`. An axis-aligned box is `[xmin,ymin,zmin,xmax,ymax,zmax]`, with every minimum strictly below its maximum. Use finite numbers. Marker coordinates are absolute, including heights on the second floor.
 
-The art map provides all structural brushes, open doorways, walking surfaces, stairs, railings, furniture, electronics, lights, probes and sky seal. The [stager](../tools/stage.py) adds the player and zombie entities, playable volumes, gates, use triggers, stock machines and wall buys. Leave these spaces clear in the art layer.
+The art map provides structural brushes, open doorways, walking surfaces, stairs, railings, furniture, electronics, lights, probes and sky seal. The [stager](../tools/stage.py) adds the player and zombie entities, playable volumes, gates, use triggers, stock machines and wall buys. Leave these spaces clear of both visible meshes and [collision brushes](ART.md).
 
 ## JSON fields
 
@@ -20,10 +20,10 @@ The art map provides all structural brushes, open doorways, walking surfaces, st
 | `doors` | One object per connection below, with `from`, `to`, integer `cost`, one solid gate `bounds` and one use box `trigger` |
 | `perks` | Object with `quick_revive` in Raul's home, `juggernog` in the garden, `speed_cola` at Maya's and `double_tap` at Eddie's |
 | `power`, `pap`, `box` | Floor placements for the power switch and Pack-a-Punch in the garage and the Mystery Box at Eddie's |
-| `wallbuys` | Two placements in order, Sheiva in Raul's living room and Kuda in the courtyard. Mark the wall at 52 units above the floor. The local stock prefab pivot is at floor height. |
+| `wallbuys` | Two placements in order, Sheiva on the passage side of Raul’s lounge wall and Kuda in the courtyard. Mark the wall at 52 units above the floor. The local stock prefab pivot is at floor height. |
 | `quest` | Five ordered objects. Each has a unique `label`, an `origin` on the modeled device, and a `trigger` box on reachable floor in front of it. |
 
-Split concave zones into adjacent boxes. All boxes of a given zone target the same risers. Boxes can share boundaries. Their interiors must stay disjoint, even within a single zone. The stacked homes meet at Z 144. Both landings and the main flight belong to the garden. Eddie's zone follows the entire return flight to the garage shutter. Keep triggers away from other interactions and extend each door trigger into both approach lanes.
+Split concave zones into adjacent boxes. All boxes of a given zone target the same risers. Boxes can share boundaries. Their interiors must stay disjoint, even within a single zone. The stacked home volumes meet at Z 176, between floors. Both landings and the main flight belong to the garden. Eddie’s zone follows the entire return flight to the garage shutter. Keep triggers away from other interactions and extend each door trigger into both approach lanes.
 
 | From | To | Points |
 | --- | --- | ---: |
@@ -37,8 +37,10 @@ Split concave zones into adjacent boxes. All boxes of a given zone target the sa
 
 Door array order is immaterial. The connection names in [stage_markers.py](../tools/stage_markers.py) generate both the stock `script_flag` and the server-side adjacency declaration. The return shutter has no paid trigger. The [quest](../gameplay/circuit.gsc) sets its connection flag only after the final reset.
 
+The kitchen partition spans the full opening from plan X 154 to 269.75 at Y 335–337.5. Its three glazed panels move as one. The four apartment entrances also use glazed panels. Both garage openings have metal shutters. Openings are 120 units tall except the 144-unit entrance from Raul’s lounge to the garden. Paid doors slide below the ground floor or above the upper floor so that an open door never blocks its neighbor.
+
 Device order matters. After garage power, use the **range timer → Raul's TV → Maya's radio → Luis's amp → Eddie's TV**. Labels allow 1–40 ASCII letters, digits, spaces, apostrophes, periods or hyphens. The label travels as `script_string` on the use trigger. It never becomes source code.
 
 ## Checking edits
 
-Run `python tools/check_routes.py` and `python -m unittest discover -s tests -v`. The route checker samples a standing hull over the generated solids, including proxy footprints for local prefabs. It compares reachability with the intended zone graph for every gate combination. The tests also check the device origins, trigger access before the shortcut, reserved machine spaces, stair dimensions and exported brush planes. Native AI navigation, jumps, mantle behavior, lighting and the exact collision of the installed prefabs still require a Windows build.
+Run `python tools/check_routes.py` and `python -m unittest discover -s tests -v`. The route checker samples a standing hull over the generated solids, including proxy footprints for local prefabs. It compares reachability with the intended zone graph for every gate combination. The tests also check device origins, trigger access before the shortcut, furniture clearances at player and zombie starts, reserved machine spaces, stair dimensions and exported brush planes. Native AI navigation, jumps, mantle behavior, lighting and the exact collision of the installed prefabs still require a Windows build.

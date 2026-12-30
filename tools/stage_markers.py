@@ -222,6 +222,37 @@ def brush_entity(name, kind, fields, bounds, material):
     return iwmap.entity(key, kind, fields, [brush])
 
 
+def door_brushes(key, bounds):
+    """One moving entity per purchase. The service shutters stay industrial."""
+    prefix = f"neighbors/nb_{key}/"
+    if key in {"garage", "return"}:
+        yield iwmap.box(bounds, GATE_MATERIAL, key=prefix + "roller")
+        return
+    x, y, z, u, v, h = bounds
+    wide = u - x > v - y
+    low, high = (x, u) if wide else (y, v)
+    width, height = high - low, h - z
+
+    def panel(label, a, b, bottom, top, material):
+        rect = (a, y, bottom, b, v, top) if wide else (x, a, bottom, u, b, top)
+        return iwmap.box(rect, material, key=prefix + label)
+
+    # Keep the jambs, wood panels and glass within the same clearance envelope
+    # used by the route tests. Glazing leaves a view through to the next room.
+    panels = 3 if key == "kitchen" else 1
+    rim = min(3, width / (panels * 8))
+    for i in range(panels):
+        a, b = low + width * i / panels, low + width * (i + 1) / panels
+        waist = z + height * (0.33 if key == "kitchen" else 0.51)
+        rail = h - min(6, height * 0.1)
+        yield panel(f"left{i}", a, a + rim, z, h, "nb_frame")
+        yield panel(f"right{i}", b - rim, b, z, h, "nb_frame")
+        yield panel(f"base{i}", a + rim, b - rim, z, waist, "nb_natural")
+        yield panel(f"pull{i}", a + rim, b - rim, waist, waist + rim, "nb_gilt")
+        yield panel(f"glass{i}", a + rim, b - rim, waist + rim, rail, "glass_clear")
+        yield panel(f"top{i}", a + rim, b - rim, rail, h, "nb_frame")
+
+
 def gameplay_entities(data, factory):
     """Emit the editable gameplay layer. Stock actor settings come from the local template."""
     yield iwmap.entity("neighbors/editor", "info_player_start", transform(data["starts"][0]))
@@ -291,16 +322,15 @@ def gameplay_entities(data, factory):
         lift = bounds[5] - bounds[2] + 4
         if bounds[2] == 0 and key != "return":
             lift = -lift
-        yield brush_entity(
-            target,
+        yield iwmap.entity(
+            "neighbors/" + target,
             "script_brushmodel",
             {
                 "targetname": target,
                 "script_vector": iwmap.vector((0, 0, lift)),
                 "script_transition_time": "0.8",
             },
-            bounds,
-            GATE_MATERIAL,
+            door_brushes(key, bounds),
         )
         if key == "return":
             trigger = {"targetname": "nb_return_hint"}

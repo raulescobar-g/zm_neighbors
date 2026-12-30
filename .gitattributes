@@ -1,0 +1,6 @@
+# Keep the native sources editable and generated geometry out of code reviews.
+art/models/*.obj text eol=lf -diff linguist-generated=true
+art/textures/*.tif binary
+art/*.mtl text eol=lf
+map_source/zm/*.map text eol=lf linguist-generated=true
+data/gameplay.json text eol=lf linguist-generated=true

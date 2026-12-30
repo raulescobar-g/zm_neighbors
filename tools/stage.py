@@ -17,9 +17,10 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 if __package__:
-    from . import iwmap, stage_map
+    from . import art_assets, iwmap, stage_map
     from . import stage_markers as markers
 else:
+    import art_assets
     import iwmap
     import stage_map
     import stage_markers as markers
@@ -197,6 +198,14 @@ def _load_backup(root, current):
                 f"Local edits detected in {target}. Preserve your work before restoring. "
                 f"Originals are in {base}."
             )
+    generated = manifest.get("generated", {})
+    if not isinstance(generated, dict) or any(
+        not art_assets.is_target(name)
+        or not isinstance(digest, str)
+        or not re.fullmatch("[a-f0-9]{64}", digest)
+        for name, digest in generated.items()
+    ):
+        raise ValueError("Invalid generated asset record in the backup manifest")
     return originals, manifest
 
 
@@ -240,26 +249,70 @@ def _lock(root):
         path.rmdir()
 
 
+def _existing(root, name):
+    path = stage_map.safe_path(root, name)
+    return path.read_bytes() if path.exists() else None
+
+
+def _asset_state(root, previous, incoming):
+    """New assets must be absent. We can only remove an unchanged staged file."""
+    state = {}
+    for name in sorted(previous.keys() | incoming.keys()):
+        if not art_assets.is_target(name):
+            raise ValueError(f"Invalid staging target {name}")
+        blob = _existing(root, name)
+        if blob is not None:
+            if name not in previous:
+                raise ValueError(f"Pre-existing asset at {name}. Staging will not overwrite it.")
+            if _digest(blob) != previous[name]:
+                raise ValueError(f"Local edits detected in {name}. Preserve your work before restoring.")
+        state[name] = blob
+    return state
+
+
+def _change(root, name, before, after):
+    path = stage_map.safe_path(root, name)
+    if _existing(root, name) != before:
+        raise ValueError(f"{name} changed while staging. Close Radiant and APE and retry.")
+    if before == after:
+        return False
+    if after is None:
+        path.unlink()
+    elif before is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Publish new files atomically without replacing a concurrent edit.
+        # Temporary and final files live on the same Steam library volume.
+        path = stage_map.safe_path(root, name)
+        fd, temp = tempfile.mkstemp(prefix=".nb-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(after)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if os.name == "nt":
+                os.rename(temp, path)  # On Windows, fails if the target exists.
+            else:
+                os.link(temp, path)
+        finally:
+            Path(temp).unlink(missing_ok=True)
+    else:
+        _atomic_write(path, after)
+    return True
+
+
 def _install(root, existing, desired):
     changed = []
     try:
-        for name in TARGETS:
-            if _read(root, name) != existing[name]:
-                raise ValueError(f"{name} changed while staging. Close Radiant and retry.")
-            if existing[name] == desired[name]:
-                continue
-            _atomic_write(root / name, desired[name])
-            changed.append(name)
-            if _read(root, name) != desired[name]:
-                raise OSError(f"Could not verify {name} after replacement")
+        for name, blob in desired.items():
+            if _change(root, name, existing[name], blob):
+                changed.append(name)
+                if _existing(root, name) != blob:
+                    raise OSError(f"Could not verify {name} after replacement")
     except (OSError, ValueError, KeyboardInterrupt) as exc:
         failed = []
         for name in reversed(changed):
             try:
-                if _read(root, name) == desired[name]:
-                    _atomic_write(root / name, existing[name])
-                else:
-                    failed.append(name)
+                _change(root, name, desired[name], existing[name])
             except (ValueError, OSError):
                 failed.append(name)
         if failed:
@@ -286,18 +339,21 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
         raise ValueError("Choose the Mod Tools installation directory, separate from this checkout.")
     current = {name: _read(root, name) for name in TARGETS}
     originals, old = _load_backup(root, current)
+    previous = (old or {}).get("generated", {})
+    incoming = {}
     if restore:
         if not old:
             raise ValueError(f"No staging backup at {root / BACKUP}")
-        desired = originals
+        desired = dict(originals)
     else:
         _check_support_files(root)
-        originals = originals or current
+        originals = originals or dict(current)
         gsc = patch_gsc(unpack(originals[GSC]))
         template = stage_map.parse_map(unpack(originals[MAP]), "stock template")
         art, data = project_inputs()
         overrides = markers.read_json(prefabs) if prefabs else {}
         source, inventory, kept = stage_map.compose(art, template, data, root, overrides)
+        incoming = art_assets.convert(PROJECT, art)
         desired = {MAP: repack(source, originals[MAP]), GSC: repack(gsc, originals[GSC])}
         print(f"Preserving stock world defaults and {kept} supplemental setup entities.")
         for role, name in inventory.items():
@@ -309,13 +365,33 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
                 for name in TARGETS
             },
         }
-        if old and manifest != old and current != originals:
-            raise ValueError(
-                "A different build is staged. First run --restore --apply, then stage the new build."
-            )
+        if incoming:
+            manifest["generated"] = {name: _digest(blob) for name, blob in incoming.items()}
+    assets = _asset_state(root, previous, incoming)
+    if (
+        not restore
+        and old
+        and manifest != old
+        and (current != originals or any(v is not None for v in assets.values()))
+    ):
+        raise ValueError(
+            "A different build is staged. First run --restore --apply, then stage the new build."
+        )
     for name in TARGETS:
         action = "unchanged" if current[name] == desired[name] else "restore" if restore else "replace"
         print(f"  {action:14} {root / name} ({len(desired[name])} bytes)")
+    if assets:
+        verb = "remove" if restore else "create"
+        count = sum(blob != incoming.get(name) for name, blob in assets.items())
+        print(f"  {verb:14} {count} of {len(assets)} custom asset files under {root}")
+        for path in (art_assets.MODELS, art_assets.TEXTURES, art_assets.GDT):
+            print(f"                  {path}")
+        if restore:
+            desired.update(dict.fromkeys(assets))
+        else:
+            # Do not expose the GDT or level until all of their inputs exist.
+            desired = {**incoming, **desired}
+        current.update(assets)
     if not apply:
         print(f"Dry run only. No files written. Backup location: {root / BACKUP}")
         return
@@ -324,14 +400,14 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
         return
     with _lock(root):
         if (
-            any(_read(root, name) != current[name] for name in TARGETS)
+            any(_existing(root, name) != blob for name, blob in current.items())
             or _load_backup(root, current)[1] != old
         ):
             raise ValueError("The template or backup changed. Close Radiant and retry.")
         if not restore and old != manifest:
             _save_backup(root, originals, manifest, first=old is None)
         _install(root, current, desired)
-    print(f"{'Restored' if restore else 'Staged'} and verified both source files. Backup: {root / BACKUP}")
+    print(f"{'Restored' if restore else 'Staged'} and verified source files. Backup: {root / BACKUP}")
 
 
 def main(argv=None):
@@ -342,7 +418,9 @@ def main(argv=None):
     switch = parser.add_mutually_exclusive_group()
     switch.add_argument("--apply", action="store_true", help="back up and write (default: dry run)")
     switch.add_argument("--dry-run", action="store_true", help="report the plan only (default)")
-    parser.add_argument("--restore", action="store_true", help="restore the original local map and GSC")
+    parser.add_argument(
+        "--restore", action="store_true", help="restore the local map and GSC and remove unchanged staged art"
+    )
     parser.add_argument("--prefabs", type=Path, help="local stock prefab path and alignment overrides")
     args = parser.parse_args(argv)
     if args.check and (args.apply or args.restore or args.prefabs):
@@ -351,7 +429,8 @@ def main(argv=None):
         parser.error("--restore does not read prefabs")
     try:
         if args.check:
-            project_inputs()
+            art, _ = project_inputs()
+            art_assets.convert(PROJECT, art)
             print("Offline source checks only. Native prefabs, compilation and play require Mod Tools.")
         else:
             stage(args.bo3, apply=args.apply, restore=args.restore, prefabs=args.prefabs)

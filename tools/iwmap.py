@@ -96,7 +96,7 @@ def prism(bounds: Sequence[float], material: str, form: str, *, key: str) -> str
 
     def point(p, end):
         xyz = list(bounds[:3])
-        for side, t in zip((i, j), p):
+        for side, t in zip((i, j), p, strict=True):
             xyz[side] += t * (bounds[side + 3] - bounds[side])
         xyz[axis] = bounds[axis + 3 * end]
         return vector(xyz)

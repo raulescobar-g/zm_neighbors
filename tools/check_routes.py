@@ -16,7 +16,7 @@ else:
 
 # Sample on a regular world grid with an axis-aligned standing player hull.
 # Include both floors in a column and allow small rises at stair edges.
-GRID = 8
+GRID = 4
 RADIUS = 16
 HEIGHT = 72
 STEP = 12

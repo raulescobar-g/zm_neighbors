@@ -1,0 +1,824 @@
+{
+  "basin": {
+    "pivot": [
+      40.0,
+      312.0
+    ],
+    "models": [
+      "nb_basin"
+    ],
+    "triangles": 889
+  },
+  "baskets": {
+    "pivot": [
+      231.0,
+      71.0
+    ],
+    "models": [
+      "nb_baskets_01",
+      "nb_baskets_02",
+      "nb_baskets_03",
+      "nb_baskets_04",
+      "nb_baskets_05"
+    ],
+    "triangles": 39285
+  },
+  "bathtub": {
+    "pivot": [
+      30.0,
+      271.0
+    ],
+    "models": [
+      "nb_bathtub"
+    ],
+    "triangles": 2357
+  },
+  "bedroom_tv": {
+    "pivot": [
+      113.0,
+      57.0
+    ],
+    "models": [
+      "nb_bedroom_tv"
+    ],
+    "triangles": 1586
+  },
+  "bedrug": {
+    "pivot": [
+      68.0,
+      59.0
+    ],
+    "models": [
+      "nb_bedrug_01",
+      "nb_bedrug_02"
+    ],
+    "triangles": 9982
+  },
+  "blinds": {
+    "pivot": [
+      59.0,
+      291.0
+    ],
+    "models": [
+      "nb_blinds"
+    ],
+    "triangles": 112
+  },
+  "bonsai": {
+    "pivot": [
+      190.0,
+      106.0
+    ],
+    "models": [
+      "nb_bonsai_01",
+      "nb_bonsai_02",
+      "nb_bonsai_03",
+      "nb_bonsai_04",
+      "nb_bonsai_05",
+      "nb_bonsai_06"
+    ],
+    "triangles": 53399
+  },
+  "bookcase": {
+    "pivot": [
+      120.0,
+      200.0
+    ],
+    "models": [
+      "nb_bookcase_01",
+      "nb_bookcase_02"
+    ],
+    "triangles": 13452
+  },
+  "bowls": {
+    "pivot": [
+      212.0,
+      328.0
+    ],
+    "models": [
+      "nb_bowls"
+    ],
+    "triangles": 5700
+  },
+  "breakfast": {
+    "pivot": [
+      68.0,
+      97.0
+    ],
+    "models": [
+      "nb_breakfast"
+    ],
+    "triangles": 3002
+  },
+  "broadcast": {
+    "pivot": [
+      68.0,
+      342.0
+    ],
+    "models": [
+      "nb_broadcast_01",
+      "nb_broadcast_02",
+      "nb_broadcast_03"
+    ],
+    "triangles": 23092
+  },
+  "coffee_bar": {
+    "pivot": [
+      139.0,
+      321.0
+    ],
+    "models": [
+      "nb_coffee_bar_01",
+      "nb_coffee_bar_02"
+    ],
+    "triangles": 13457
+  },
+  "combo": {
+    "pivot": [
+      193.0,
+      329.0
+    ],
+    "models": [
+      "nb_combo_01",
+      "nb_combo_02"
+    ],
+    "triangles": 10832
+  },
+  "console": {
+    "pivot": [
+      136.0,
+      178.0
+    ],
+    "models": [
+      "nb_console"
+    ],
+    "triangles": 8224
+  },
+  "courtyard_tree": {
+    "pivot": [
+      1.0,
+      2.0
+    ],
+    "models": [
+      "nb_courtyard_tree_01",
+      "nb_courtyard_tree_02"
+    ],
+    "triangles": 17016
+  },
+  "curtain": {
+    "pivot": [
+      58.0,
+      4.0
+    ],
+    "models": [
+      "nb_curtain"
+    ],
+    "triangles": 3404
+  },
+  "doormat": {
+    "pivot": [
+      152.0,
+      43.0
+    ],
+    "models": [
+      "nb_doormat"
+    ],
+    "triangles": 1558
+  },
+  "double_bed": {
+    "pivot": [
+      232.0,
+      299.0
+    ],
+    "models": [
+      "nb_double_bed_01",
+      "nb_double_bed_02",
+      "nb_double_bed_03"
+    ],
+    "triangles": 26054
+  },
+  "escape_rail": {
+    "pivot": [
+      540.0,
+      249.0
+    ],
+    "models": [
+      "nb_escape_rail"
+    ],
+    "triangles": 4544
+  },
+  "fan_east": {
+    "pivot": [
+      208.0,
+      288.0
+    ],
+    "models": [
+      "nb_fan_east"
+    ],
+    "triangles": 1024
+  },
+  "fan_west": {
+    "pivot": [
+      70.0,
+      195.0
+    ],
+    "models": [
+      "nb_fan_west"
+    ],
+    "triangles": 1052
+  },
+  "feeder": {
+    "pivot": [
+      90.0,
+      283.0
+    ],
+    "models": [
+      "nb_feeder"
+    ],
+    "triangles": 1944
+  },
+  "ficus": {
+    "pivot": [
+      107.0,
+      19.0
+    ],
+    "models": [
+      "nb_ficus_01",
+      "nb_ficus_02"
+    ],
+    "triangles": 16971
+  },
+  "fridge": {
+    "pivot": [
+      126.0,
+      17.0
+    ],
+    "models": [
+      "nb_fridge"
+    ],
+    "triangles": 948
+  },
+  "front_door": {
+    "pivot": [
+      143.0,
+      76.0
+    ],
+    "models": [
+      "nb_front_door"
+    ],
+    "triangles": 1640
+  },
+  "gallery": {
+    "pivot": [
+      1.0,
+      199.0
+    ],
+    "models": [
+      "nb_gallery"
+    ],
+    "triangles": 4356
+  },
+  "galley": {
+    "pivot": [
+      53.0,
+      14.0
+    ],
+    "models": [
+      "nb_galley"
+    ],
+    "triangles": 2786
+  },
+  "garage_cabinet": {
+    "pivot": [
+      293.0,
+      478.0
+    ],
+    "models": [
+      "nb_garage_cabinet"
+    ],
+    "triangles": 346
+  },
+  "glass_table": {
+    "pivot": [
+      205.0,
+      178.0
+    ],
+    "models": [
+      "nb_glass_table_01",
+      "nb_glass_table_02"
+    ],
+    "triangles": 14253
+  },
+  "greenrug": {
+    "pivot": [
+      51.0,
+      212.0
+    ],
+    "models": [
+      "nb_greenrug_01",
+      "nb_greenrug_02",
+      "nb_greenrug_03"
+    ],
+    "triangles": 28982
+  },
+  "heater": {
+    "pivot": [
+      101.0,
+      366.0
+    ],
+    "models": [
+      "nb_heater"
+    ],
+    "triangles": 1342
+  },
+  "hedge": {
+    "pivot": [
+      2.0,
+      -2.0
+    ],
+    "models": [
+      "nb_hedge"
+    ],
+    "triangles": 7680
+  },
+  "island": {
+    "pivot": [
+      224.0,
+      379.0
+    ],
+    "models": [
+      "nb_island_01",
+      "nb_island_02",
+      "nb_island_03",
+      "nb_island_04"
+    ],
+    "triangles": 37864
+  },
+  "keys": {
+    "pivot": [
+      251.0,
+      299.0
+    ],
+    "models": [
+      "nb_keys_01",
+      "nb_keys_02"
+    ],
+    "triangles": 18652
+  },
+  "kitchen": {
+    "pivot": [
+      152.0,
+      413.0
+    ],
+    "models": [
+      "nb_kitchen_01",
+      "nb_kitchen_02",
+      "nb_kitchen_03"
+    ],
+    "triangles": 22586
+  },
+  "kitchen_print": {
+    "pivot": [
+      270.0,
+      350.0
+    ],
+    "models": [
+      "nb_kitchen_print"
+    ],
+    "triangles": 315
+  },
+  "laundry": {
+    "pivot": [
+      37.0,
+      368.0
+    ],
+    "models": [
+      "nb_laundry"
+    ],
+    "triangles": 9370
+  },
+  "linen": {
+    "pivot": [
+      159.0,
+      361.0
+    ],
+    "models": [
+      "nb_linen"
+    ],
+    "triangles": 7811
+  },
+  "lounger": {
+    "pivot": [
+      237.0,
+      96.0
+    ],
+    "models": [
+      "nb_lounger_01",
+      "nb_lounger_02"
+    ],
+    "triangles": 15639
+  },
+  "media": {
+    "pivot": [
+      128.0,
+      238.0
+    ],
+    "models": [
+      "nb_media"
+    ],
+    "triangles": 2504
+  },
+  "media_plant": {
+    "pivot": [
+      137.0,
+      123.0
+    ],
+    "models": [
+      "nb_media_plant_01",
+      "nb_media_plant_02"
+    ],
+    "triangles": 13750
+  },
+  "microphone": {
+    "pivot": [
+      69.0,
+      265.0
+    ],
+    "models": [
+      "nb_microphone"
+    ],
+    "triangles": 1488
+  },
+  "nightstand": {
+    "pivot": [
+      12.0,
+      106.0
+    ],
+    "models": [
+      "nb_nightstand_01",
+      "nb_nightstand_02"
+    ],
+    "triangles": 13597
+  },
+  "office": {
+    "pivot": [
+      240.0,
+      280.0
+    ],
+    "models": [
+      "nb_office_01",
+      "nb_office_02"
+    ],
+    "triangles": 12418
+  },
+  "paper_light": {
+    "pivot": [
+      45.0,
+      59.0
+    ],
+    "models": [
+      "nb_paper_light_01",
+      "nb_paper_light_02"
+    ],
+    "triangles": 11996
+  },
+  "pendant": {
+    "pivot": [
+      261.0,
+      233.0
+    ],
+    "models": [
+      "nb_pendant"
+    ],
+    "triangles": 1142
+  },
+  "planter": {
+    "pivot": [
+      145.0,
+      25.0
+    ],
+    "models": [
+      "nb_planter_01",
+      "nb_planter_02",
+      "nb_planter_03",
+      "nb_planter_04",
+      "nb_planter_05"
+    ],
+    "triangles": 42036
+  },
+  "platform_bed": {
+    "pivot": [
+      51.0,
+      66.0
+    ],
+    "models": [
+      "nb_platform_bed_01",
+      "nb_platform_bed_02",
+      "nb_platform_bed_03"
+    ],
+    "triangles": 28005
+  },
+  "potting": {
+    "pivot": [
+      182.0,
+      340.0
+    ],
+    "models": [
+      "nb_potting"
+    ],
+    "triangles": 4368
+  },
+  "prints": {
+    "pivot": [
+      270.0,
+      178.0
+    ],
+    "models": [
+      "nb_prints"
+    ],
+    "triangles": 421
+  },
+  "reading_chair": {
+    "pivot": [
+      153.0,
+      279.0
+    ],
+    "models": [
+      "nb_reading_chair_01",
+      "nb_reading_chair_02"
+    ],
+    "triangles": 14837
+  },
+  "refrigerator": {
+    "pivot": [
+      180.0,
+      475.0
+    ],
+    "models": [
+      "nb_refrigerator"
+    ],
+    "triangles": 1394
+  },
+  "runner": {
+    "pivot": [
+      173.0,
+      399.0
+    ],
+    "models": [
+      "nb_runner"
+    ],
+    "triangles": 82
+  },
+  "sconce": {
+    "pivot": [
+      0.0,
+      -3.0
+    ],
+    "models": [
+      "nb_sconce"
+    ],
+    "triangles": 1068
+  },
+  "sectional": {
+    "pivot": [
+      38.0,
+      213.0
+    ],
+    "models": [
+      "nb_sectional_01",
+      "nb_sectional_02",
+      "nb_sectional_03"
+    ],
+    "triangles": 21116
+  },
+  "sedan": {
+    "pivot": [
+      440.0,
+      421.5
+    ],
+    "models": [
+      "nb_sedan_01",
+      "nb_sedan_02",
+      "nb_sedan_03",
+      "nb_sedan_04",
+      "nb_sedan_05"
+    ],
+    "triangles": 39703
+  },
+  "shower": {
+    "pivot": [
+      252.0,
+      176.0
+    ],
+    "models": [
+      "nb_shower"
+    ],
+    "triangles": 880
+  },
+  "sideboard": {
+    "pivot": [
+      141.0,
+      164.0
+    ],
+    "models": [
+      "nb_sideboard"
+    ],
+    "triangles": 2470
+  },
+  "sink": {
+    "pivot": [
+      234.0,
+      83.0
+    ],
+    "models": [
+      "nb_sink"
+    ],
+    "triangles": 4110
+  },
+  "six_string": {
+    "pivot": [
+      266.0,
+      298.0
+    ],
+    "models": [
+      "nb_six_string_01",
+      "nb_six_string_02"
+    ],
+    "triangles": 11428
+  },
+  "sleeper": {
+    "pivot": [
+      246.0,
+      163.0
+    ],
+    "models": [
+      "nb_sleeper"
+    ],
+    "triangles": 3064
+  },
+  "sofa": {
+    "pivot": [
+      250.0,
+      178.0
+    ],
+    "models": [
+      "nb_sofa_01",
+      "nb_sofa_02"
+    ],
+    "triangles": 19517
+  },
+  "speakers": {
+    "pivot": [
+      39.0,
+      117.0
+    ],
+    "models": [
+      "nb_speakers"
+    ],
+    "triangles": 762
+  },
+  "stair_rail": {
+    "pivot": [
+      290.0,
+      -133.0
+    ],
+    "models": [
+      "nb_stair_rail"
+    ],
+    "triangles": 1824
+  },
+  "standing_lamp": {
+    "pivot": [
+      146.0,
+      243.0
+    ],
+    "models": [
+      "nb_standing_lamp_01",
+      "nb_standing_lamp_02"
+    ],
+    "triangles": 15328
+  },
+  "storage": {
+    "pivot": [
+      213.0,
+      24.0
+    ],
+    "models": [
+      "nb_storage"
+    ],
+    "triangles": 770
+  },
+  "studio_wall": {
+    "pivot": [
+      175.0,
+      347.0
+    ],
+    "models": [
+      "nb_studio_wall_01",
+      "nb_studio_wall_02"
+    ],
+    "triangles": 17100
+  },
+  "sunshade": {
+    "pivot": [
+      59.0,
+      288.0
+    ],
+    "models": [
+      "nb_sunshade"
+    ],
+    "triangles": 3236
+  },
+  "terrace_set": {
+    "pivot": [
+      226.0,
+      21.0
+    ],
+    "models": [
+      "nb_terrace_set"
+    ],
+    "triangles": 8609
+  },
+  "toilet": {
+    "pivot": [
+      261.0,
+      130.0
+    ],
+    "models": [
+      "nb_toilet"
+    ],
+    "triangles": 2110
+  },
+  "utility": {
+    "pivot": [
+      177.0,
+      125.0
+    ],
+    "models": [
+      "nb_utility"
+    ],
+    "triangles": 3158
+  },
+  "vanity": {
+    "pivot": [
+      56.0,
+      204.0
+    ],
+    "models": [
+      "nb_vanity"
+    ],
+    "triangles": 6779
+  },
+  "wc": {
+    "pivot": [
+      19.0,
+      204.0
+    ],
+    "models": [
+      "nb_wc"
+    ],
+    "triangles": 3000
+  },
+  "weights": {
+    "pivot": [
+      57.0,
+      17.0
+    ],
+    "models": [
+      "nb_weights"
+    ],
+    "triangles": 8947
+  },
+  "woolrug": {
+    "pivot": [
+      208.0,
+      178.0
+    ],
+    "models": [
+      "nb_woolrug_01",
+      "nb_woolrug_02"
+    ],
+    "triangles": 17618
+  },
+  "workbench": {
+    "pivot": [
+      304.0,
+      366.0
+    ],
+    "models": [
+      "nb_workbench"
+    ],
+    "triangles": 7951
+  },
+  "workstation": {
+    "pivot": [
+      45.0,
+      259.0
+    ],
+    "models": [
+      "nb_workstation_01",
+      "nb_workstation_02"
+    ],
+    "triangles": 11203
+  }
+}

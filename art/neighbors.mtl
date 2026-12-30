@@ -1,0 +1,294 @@
+newmtl nb_aluminum
+Kd 1 1 1
+map_Kd textures/nb_aluminum.tif
+
+newmtl nb_ash
+Kd 1 1 1
+map_Kd textures/nb_ash.tif
+norm textures/nb_grain_n.tif
+
+newmtl nb_backsplash
+Kd 1 1 1
+map_Kd textures/nb_backsplash.tif
+
+newmtl nb_bark
+Kd 1 1 1
+map_Kd textures/nb_bark.tif
+norm textures/nb_bark_n.tif
+
+newmtl nb_blanket
+Kd 1 1 1
+map_Kd textures/nb_blanket.tif
+norm textures/nb_woven_n.tif
+
+newmtl nb_canvas
+Kd 1 1 1
+map_Kd textures/nb_canvas.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_ceramic
+Kd 1 1 1
+map_Kd textures/nb_ceramic.tif
+
+newmtl nb_chalk
+Kd 1 1 1
+map_Kd textures/nb_chalk.tif
+norm textures/nb_wall_n.tif
+
+newmtl nb_cloth
+Kd 1 1 1
+map_Kd textures/nb_swatches.tif
+
+newmtl nb_concrete
+Kd 1 1 1
+map_Kd textures/nb_concrete.tif
+norm textures/nb_concrete_n.tif
+
+newmtl nb_cream
+Kd 1 1 1
+map_Kd textures/nb_cream.tif
+norm textures/nb_wall_n.tif
+
+newmtl nb_cushion
+Kd 1 1 1
+map_Kd textures/nb_cushion.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_details
+Kd 1 1 1
+map_Kd textures/nb_swatches.tif
+
+newmtl nb_dusk
+Kd 1 1 1
+map_Kd textures/nb_dusk.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_duvet
+Kd 1 1 1
+map_Kd textures/nb_duvet.tif
+norm textures/nb_quilt_n.tif
+
+newmtl nb_felt
+Kd 1 1 1
+map_Kd textures/nb_felt.tif
+norm textures/nb_woven_n.tif
+
+newmtl nb_fern
+Kd 1 1 1
+map_Kd textures/nb_fern.tif
+
+newmtl nb_foliage
+Kd 1 1 1
+map_Kd textures/nb_swatches.tif
+
+newmtl nb_frame
+Kd 1 1 1
+map_Kd textures/nb_frame.tif
+
+newmtl nb_gilt
+Kd 1 1 1
+map_Kd textures/nb_gilt.tif
+
+newmtl nb_granite
+Kd 1 1 1
+map_Kd textures/nb_granite.tif
+
+newmtl nb_grey
+Kd 1 1 1
+map_Kd textures/nb_grey.tif
+norm textures/nb_oak_n.tif
+
+newmtl nb_honey
+Kd 1 1 1
+map_Kd textures/nb_honey.tif
+norm textures/nb_pale_n.tif
+
+newmtl nb_lantern
+Kd 1 1 1
+map_Kd textures/nb_lantern.tif
+
+newmtl nb_lawn
+Kd 1 1 1
+map_Kd textures/nb_lawn.tif
+norm textures/nb_rug_n.tif
+
+newmtl nb_leaf
+Kd 1 1 1
+map_Kd textures/nb_leaf.tif
+
+newmtl nb_leather
+Kd 1 1 1
+map_Kd textures/nb_leather.tif
+norm textures/nb_hide_n.tif
+
+newmtl nb_maple
+Kd 1 1 1
+map_Kd textures/nb_maple.tif
+norm textures/nb_grain_n.tif
+
+newmtl nb_metal
+Kd 1 1 1
+map_Kd textures/nb_swatches.tif
+
+newmtl nb_mist
+Kd 1 1 1
+map_Kd textures/nb_mist.tif
+norm textures/nb_wall_n.tif
+
+newmtl nb_monitor
+Kd 1 1 1
+map_Kd textures/nb_monitor.tif
+
+newmtl nb_moss
+Kd 1 1 1
+map_Kd textures/nb_moss.tif
+norm textures/nb_rug_n.tif
+
+newmtl nb_natural
+Kd 1 1 1
+map_Kd textures/nb_natural.tif
+norm textures/nb_pale_n.tif
+
+newmtl nb_oak
+Kd 1 1 1
+map_Kd textures/nb_oak.tif
+norm textures/nb_oak_n.tif
+
+newmtl nb_olive
+Kd 1 1 1
+map_Kd textures/nb_olive.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_paper
+Kd 1 1 1
+map_Kd textures/nb_paper.tif
+norm textures/nb_woven_n.tif
+
+newmtl nb_pecan
+Kd 1 1 1
+map_Kd textures/nb_pecan.tif
+norm textures/nb_pale_n.tif
+
+newmtl nb_planks
+Kd 1 1 1
+map_Kd textures/nb_planks.tif
+norm textures/nb_floor_n.tif
+
+newmtl nb_porcelain
+Kd 1 1 1
+map_Kd textures/nb_porcelain.tif
+
+newmtl nb_pottery
+Kd 1 1 1
+map_Kd textures/nb_pottery.tif
+
+newmtl nb_quartz
+Kd 1 1 1
+map_Kd textures/nb_quartz.tif
+
+newmtl nb_rail
+Kd 1 1 1
+map_Kd textures/nb_rail.tif
+
+newmtl nb_rubber
+Kd 1 1 1
+map_Kd textures/nb_rubber.tif
+
+newmtl nb_sage
+Kd 1 1 1
+map_Kd textures/nb_sage.tif
+
+newmtl nb_sand
+Kd 1 1 1
+map_Kd textures/nb_sand.tif
+
+newmtl nb_screen
+Kd 1 1 1
+map_Kd textures/nb_screen.tif
+
+newmtl nb_sheer
+Kd 1 1 1
+map_Kd textures/nb_sheer.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_shell
+Kd 1 1 1
+map_Kd textures/nb_shell.tif
+norm textures/nb_wall_n.tif
+
+newmtl nb_sidegrain
+Kd 1 1 1
+map_Kd textures/nb_sidegrain.tif
+norm textures/nb_walnut_n.tif
+
+newmtl nb_slab
+Kd 1 1 1
+map_Kd textures/nb_slab.tif
+norm textures/nb_slab_n.tif
+
+newmtl nb_slate
+Kd 1 1 1
+map_Kd textures/nb_slate.tif
+
+newmtl nb_sofa
+Kd 1 1 1
+map_Kd textures/nb_sofa.tif
+norm textures/nb_woven_n.tif
+
+newmtl nb_stone
+Kd 1 1 1
+map_Kd textures/nb_stone.tif
+
+newmtl nb_throw
+Kd 1 1 1
+map_Kd textures/nb_throw.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_tide
+Kd 1 1 1
+map_Kd textures/nb_tide.tif
+norm textures/nb_linen_n.tif
+
+newmtl nb_tile
+Kd 1 1 1
+map_Kd textures/nb_tile.tif
+
+newmtl nb_velvet
+Kd 1 1 1
+map_Kd textures/nb_velvet.tif
+norm textures/nb_stretch_n.tif
+
+newmtl nb_waffle
+Kd 1 1 1
+map_Kd textures/nb_waffle.tif
+norm textures/nb_quilt_n.tif
+
+newmtl nb_walnut
+Kd 1 1 1
+map_Kd textures/nb_walnut.tif
+norm textures/nb_walnut_n.tif
+
+newmtl nb_walnut_dark
+Kd 1 1 1
+map_Kd textures/nb_walnut_dark.tif
+norm textures/nb_oak_n.tif
+
+newmtl nb_walnut_red
+Kd 1 1 1
+map_Kd textures/nb_walnut_red.tif
+norm textures/nb_oak_n.tif
+
+newmtl nb_wheat
+Kd 1 1 1
+map_Kd textures/nb_wheat.tif
+norm textures/nb_grain_n.tif
+
+newmtl nb_wool
+Kd 1 1 1
+map_Kd textures/nb_wool.tif
+norm textures/nb_rug_n.tif
+
+newmtl glass_clear_model
+Kd 0.88 0.95 0.94
+d 0.18
+Ns 128

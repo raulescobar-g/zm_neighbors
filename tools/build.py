@@ -21,11 +21,11 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = "map_source/zm/zm_neighbors.map"
 MARKERS = "data/gameplay.json"
-SKY = (-1152, -1216, -144, 1280, 1232, 768)
+SKY = (-1152, -1216, -192, 1280, 1232, 768)
 VOLUMES = [
-    ("volume_sun", "sun_volume", (-1072, -1120, -112, 1184, 1136, 576)),
-    ("umbra_volume", "umbra_volume", (-672, -784, -32, 848, 656, 352)),
-    ("volume_fpstool", "volume_fpstool", (-672, -784, -32, 848, 656, 352)),
+    ("volume_sun", "sun_volume", (-1072, -1120, -160, 1184, 1192, 576)),
+    ("umbra_volume", "umbra_volume", (-672, -784, -32, 848, 656, 420)),
+    ("volume_fpstool", "volume_fpstool", (-672, -784, -32, 848, 656, 420)),
 ]
 
 
@@ -46,47 +46,49 @@ def sky_seal(scene):
 
 
 def light_home(scene, name):
-    """Actual lamp geometry and local point lights. The night SSI provides fill."""
-    ice, red, amber, mint = furnish.ICE, furnish.RED, furnish.AMBER, furnish.MINT
+    """Daylight at the windows, soft white bounce in the interior rooms."""
+    warm = (1, 0.906, 0.784)
+    white = (1, 0.968, 0.921)
+    sky = (0.865, 0.93, 1)
     lights = {
         "raul": [
-            (57, 56, amber),
-            (99, 162, ice),
-            (45, 246, red),
-            (59, 333, amber),
-            (202, 100, ice),
-            (205, 243, amber),
-            (105, 281, amber),
-            (178, 390, red),
-            (245, 421, ice),
-            (314, 408, amber),
-            (432, 417, ice),
-            (540, 433, red),
+            (57, 24, sky),
+            (99, 162, white),
+            (45, 246, white),
+            (59, 333, warm),
+            (205, 78, sky),
+            (205, 234, white),
+            (105, 281, white),
+            (178, 390, warm),
+            (245, 421, white),
+            (314, 408, warm),
+            (432, 417, white),
+            (540, 433, white),
         ],
         "maya": [
-            (66, 96, mint),
-            (181, 60, amber),
-            (240, 189, ice),
-            (84, 204, amber),
-            (60, 295, mint),
-            (204, 295, mint),
+            (66, 61, white),
+            (181, 40, sky),
+            (240, 189, white),
+            (84, 204, warm),
+            (26, 286, sky),
+            (204, 295, white),
         ],
         "luis": [
-            (54, 64, red),
-            (52, 197, ice),
-            (195, 86, amber),
-            (169, 183, red),
-            (77, 275, ice),
-            (168, 273, red),
+            (36, 64, sky),
+            (52, 197, white),
+            (195, 86, warm),
+            (241, 170, sky),
+            (77, 275, sky),
+            (168, 273, white),
         ],
         "eddie": [
-            (81, 60, amber),
-            (69, 156, ice),
-            (68, 216, amber),
-            (236, 66, ice),
-            (215, 172, red),
-            (197, 297, ice),
-            (93, 323, red),
+            (81, 60, warm),
+            (69, 156, white),
+            (74, 257, sky),
+            (236, 66, white),
+            (215, 172, white),
+            (197, 328, sky),
+            (93, 323, sky),
         ],
     }
     probes = {
@@ -107,14 +109,14 @@ def light_home(scene, name):
         ],
     }
     scene.group = name + "/lighting"
-    ceiling = 128 if name in ("raul", "maya") else 136
+    ceiling = level.CEILING[name]
     for x, y, color in lights[name]:
-        if name == "eddie" and y > 290 and x < 141:
-            scene.light(x, y, 98, color, 210, 5)
+        if color == sky:
+            scene.light(x, y, 105, color, 320, 5.2)
             continue
-        scene.add("steel", x - 12, y - 3, ceiling - 5, x + 12, y + 3, ceiling)
-        scene.add("luminous", x - 10, y - 2, ceiling - 7, x + 10, y + 2, ceiling - 5)
-        scene.light(x, y, ceiling - 16, color, 252, 5.3)
+        scene.add("trim", x - 3, y - 3, ceiling - 1, x + 3, y + 3, ceiling, "round_z")
+        scene.add("luminous", x - 2, y - 2, ceiling - 1.5, x + 2, y + 2, ceiling - 1, "round_z")
+        scene.light(x, y, ceiling - 24, color, 290, 5)
     for x, y, footprint in probes[name]:
         scene.probe(x, y, 65, footprint, ceiling)
 
@@ -148,25 +150,15 @@ def _unit_number(scene, x, y, z, code, west):
 
 def wayfinding(scene):
     for x, y, z, code, west in (
-        (251, 51, 77, "1A", False),
+        (153.5, 51, 151.5, "1A", False),
         (445, -89, 76, "1B", True),
-        (140, -7, 236, "2A", False),
-        (445, -89, 236, "2B", True),
+        (140, -7, 268, "2A", False),
+        (445, -89, 268, "2B", True),
     ):
         _unit_number(scene, x, y, z, code, west)
 
-    # Sconces along the two shared routes, with different color temperatures.
-    for x, y, z, rgb in (
-        (181, -58, 113, furnish.ICE),
-        (380, -56, 116, furnish.MINT),
-        (213, -80, 251, furnish.ICE),
-        (372, -117, 273, furnish.ICE),
-        (300, 45, 112, furnish.AMBER),
-        (420, 159, 123, furnish.MINT),
-        (542, 235, 245, furnish.RED),
-        (536, 321, 99, furnish.RED),
-    ):
-        scene.light(x, y, z, rgb, 320, 5)
+    for x, y, z in ((181, -58, 113), (380, -56, 116), (300, 45, 112), (542, 235, 277)):
+        scene.light(x, y, z, (1, 0.955, 0.891), 295, 4.25)
     scene.probe(210, -34, 64, (124, -165, 446, 0), 140)
     scene.probe(310, 153, 67, (276, 0, 446, 185), 180)
     with scene.at(0, 0, level.STOREY):
@@ -190,6 +182,7 @@ def build_level():
             getattr(furnish, name)(scene)
             light_home(scene, name)
     courtyard.outdoors(scene)
+    furnish.garden(scene)
     courtyard.roofs(scene)
     wayfinding(scene)
     sky_seal(scene)
@@ -209,9 +202,11 @@ def serialize(scene):
             "neighbors/world",
             "worldspawn",
             {
-                "ssi": "zm_factory",
-                "wsi": "zm_factory",
-                "skyboxmodel": "skybox_zm_factory",
+                "ssi": "default_day",
+                "wsi": "default_day",
+                "skyboxmodel": "skybox_default_day",
+                "fsi": "default",
+                "lutmaterial": "luts_t7_default",
                 "lightingquality": "1024",
                 "samplescale": "1",
                 "gravity": "800",
@@ -222,10 +217,10 @@ def serialize(scene):
     for kind, material, bounds in VOLUMES:
         settings = (
             {
-                "ssi": "zm_factory",
-                "ssi1": "zm_factory",
-                "ssi2": "zm_factory",
-                "ssi3": "zm_factory",
+                "ssi": "default_day",
+                "ssi1": "default_day",
+                "ssi2": "default_day",
+                "ssi3": "default_day",
                 "grid_density": "32",
                 "shadowSplitDistance": "2000",
             }
@@ -282,33 +277,17 @@ def serialize(scene):
                 },
             )
         )
-    # Project a few stains onto floors. Use local stock material names only.
-    for x, y, z, angle, pattern, width in [
-        (184, 302, 0, 20, "blood_droplets_01", 44),
-        (98, 251, 0, 40, "blood_smear_02", 62),
-        (173, 442, 0, 77, "grunge_papers_01", 56),
-        (337, 423, 0, 0, "grunge_oil_stain_01", 109),
-        (205, -63, 0, 41, "blood_grunge_01", 55),
-        (394, -111, 160, -28, "blood_smear_01", 98),
-        (535, 306, 0, 90, "grunge_rust_05", 44),
-        (531, 80, 0, 0, "grunge_papers_02", 65),
-        (148, 217, 160, 65, "blood_splatter_02", 79),
-        (548, 92, 160, 12, "blood_droplets_02", 46),
-    ]:
-        pos = iwmap.vector((*level.xy(x, y), z + 1))
+    for model in scene.models:
+        pos = iwmap.vector(model.origin)
         bodies.append(
             iwmap.entity(
-                "neighbors/stain/" + pos,
-                "misc_volume_decal",
+                f"neighbors/{model.room}/{model.asset}/{pos}",
+                "misc_model",
                 {
+                    "model": model.asset,
                     "origin": pos,
-                    "angles": iwmap.vector((90, angle, 0)),
-                    "model": "vol_decal_cube",
-                    "decalsize": iwmap.vector((6, width, width)),
-                    "decalLayerSort": "Grunge",
-                    "decalLayerSortEnum": "14",
-                    "decalEditorSortEnum": "0",
-                    "modeloverridematerial": "t7_decal_" + pattern,
+                    "angles": iwmap.vector((0, model.yaw, 0)),
+                    "modelscale": iwmap.num(model.scale),
                 },
             )
         )
