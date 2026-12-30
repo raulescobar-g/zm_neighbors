@@ -1,6 +1,6 @@
 # Build Apartment Roulette in Black Ops III Mod Tools
 
-**Native status** — The base tools on Windows indexed the previous art pass, generated a ground navmesh, baked daylight and linked the English map. An accelerated solo match reached round 15. The current 42-event wheel, new interiors, lighting, Lab face and roulette models still need a native build. Full progression and multiplayer also need the [playtest checklist](#5-playtest-checklist).
+**Native status** — The base Mod Tools on Windows indexed 342 assets, generated the ground navmesh, exported high-quality lighting and linked the English map. The installed map loaded into 1A with the revised furniture and daylight. The opening wheel landed on Double Points and the stock 2× bonus activated. The trim repairs made after this run have passed offline checks and still need another native link. See the [playtest checklist](#5-playtest-checklist) for the remaining coverage.
 
 ## 1. Make the local template
 
@@ -106,7 +106,7 @@ The default is high lighting quality and English. For faster iteration use `--qu
 
 With separate Steam directories, the helper verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
 
-The helper was tested with simulated build products. The underlying native tool commands ran in the earlier Windows playtest. After a successful install, skip to [Start a match](#start-a-match).
+The linker sometimes exits with an error after reporting completed conversions with dropped vertices, or fails to finish its localized child process. In those cases the helper checks the inputs again and retries the link once. Review both logs. Installation still requires a successful exit, fresh output and package verification. For English, both the main and localized fastfiles must be freshly written. The retry logic has automated tests with simulated products. After a successful install, skip to [Start a match](#start-a-match).
 
 ### Manual build
 
@@ -183,11 +183,11 @@ The playable copy is independent of the staged source when the folders are separ
 
 Test first with developer logging enabled if available. Look for undefined functions, missing assets, invalid entities, light leaks, missing probes and navigation errors. The [console reference](https://icegrenade.co.uk/guides?s=console-commands) describes local developer mode. Keep generated fastfiles and other build output on the build machine.
 
-The Windows test logged missing lookups for `cgmedia_zm_neighbors` and `vision/zm_neighbors.vision` during startup. The level uses the template’s shared media and the daylight settings in the map. These two messages did not stop the match from loading. Check any script exception, client field mismatch or missing `nb_*` asset separately.
+The solo build logged missing lookups for the map-specific media table, vision preset, network baseline and flying navigation volume. The map uses shared template media, local daylight and ground enemies. These messages did not stop the match from loading. Check any script exception, client field mismatch or missing `nb_*` asset separately.
 
 ## 5. Playtest checklist
 
-An earlier Windows build ran with scripted wave clears. It reached round 15, including Malik on rounds 6 and 12. A separate test forced the six purchases, power and five circuit nodes. Scripted MR6 fire registered six Lab kills. The test skipped purchase debits and normal survival. The release scripts contain no automatic wave clears or invulnerability.
+The first live test of the 42-event wheel used normal solo rules. It confirmed the opening spin, the power-up and game over after the idle player was downed. The game log contained no script exceptions. Earlier tests of the round controller reached wave 16 with accelerated clears and confirmed Malik on 6 and 12. A separate test forced the six purchases, power and five circuit nodes. Scripted MR6 fire registered six Lab kills. Forced purchases skipped the debit. The release scripts contain no automatic wave clears or invulnerability.
 
 1. **Solo start.** Spawn in the lounge of 1A. Verify a useful opening roll, Quick Revive, the first wall buy, score changes, ammunition and round progression. Expect one roll on round 5, doubles on 10, 15 and 20 and a triple on 21.
 2. **Progression.** Try both first purchases in separate matches. Check insufficient points, the exact debit, simultaneous purchase attempts, panel motion and two-way traversal. Verify that glass blocks movement before purchase, the whole three-panel partition retracts together and ground-floor doors stay clear of the apartments above. The [door table](markers.md) lists the costs.

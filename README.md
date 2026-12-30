@@ -2,7 +2,7 @@
 
 **Endless Black Ops III Zombies for one to four players.** Spawn in a furnished apartment and spin for a new event every round. One spin might turn the horde into half-health sprinters. Another might put a crown and a boss bar on a zombie. Survive long enough and up to three events can hit at once.
 
-**Build status** — This repository contains the editable map source for `zm_neighbors`. An earlier Windows solo build reached round 15 with scripted wave clears, including Malik on rounds 6 and 12. The current wheel, new props, detailed interiors, daylight and revised Lab need a fresh native build and playtest. No game binaries or compiled maps are included.
+**Build status** — The Windows Mod Tools compiled the map, generated ground navigation, baked the daylight and linked the English build. In a solo match the wheel landed on Double Points and activated the stock 2× bonus. The latest furniture trim fixes, survival balance and multiplayer still need a playtest. This repository contains editable source for `zm_neighbors`. Game assets and compiled files stay in the local installation.
 
 ## How it plays
 

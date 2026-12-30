@@ -158,7 +158,11 @@ def _commands(root, language, quick):
     bsp = safe_path(root, RAW + ".d3dbsp")
     nav = safe_path(root, RAW + "_navmesh.hkt")
     led = safe_path(root, RAW + ".led")
-    fastfile = safe_path(root, f"{MAP_DIR}/zone/{NAME}.ff")
+    fastfiles = [safe_path(root, f"{MAP_DIR}/zone/{NAME}.ff")]
+    # The English child link can fail after writing the main fastfile.
+    # A stale localized file from a previous build may still be present.
+    if language == "english":
+        fastfiles.append(safe_path(root, f"{MAP_DIR}/zone/en_{NAME}.ff"))
     index = safe_path(root, "gdtdb/gdtdb.exe")
     compiler = safe_path(root, "bin/cod2map64.exe")
     radiant = safe_path(root, "bin/radiant_modtools.exe")
@@ -183,11 +187,31 @@ def _commands(root, language, quick):
             ],
             [led],
         ),
-        ("link", [linker, "-language", language, "-modsource", NAME], [fastfile]),
+        ("link", [linker, "-language", language, "-modsource", NAME], fastfiles),
     ]
 
 
-def _run_step(root, operation, args, products, log):
+def _retryable_link(output, returncode):
+    """The base linker sometimes needs a second pass after populating its cache."""
+    if b'Linking "zm_neighbors"' not in output or b"done:" not in output:
+        return False
+    localized = re.compile(
+        rb"(?m)^\^1ERROR: Failed to link localized fastfile 'zm_neighbors' for [a-z]+\.\r?$"
+    )
+    if FAILED.search(localized.sub(b"", output)):
+        return False
+    if localized.search(output):
+        return True
+    # A first conversion with dropped vertices has also returned nonzero
+    # after both link stages reported completion. Never install that result.
+    child = re.search(rb'Linking "[a-z]{2,5}_zm_neighbors"', output)
+    return bool(
+        returncode and b"^3DROPPED VERTS." in output and child
+        and b"done:" in output[:child.start()] and b"done:" in output[child.end():]
+    )
+
+
+def _run_step(root, operation, args, products, log, *, retry=True):
     env = os.environ.copy()
     env.update(
         TA_GAME_PATH=str(root) + "\\",
@@ -206,8 +230,15 @@ def _run_step(root, operation, args, products, log):
             stderr=subprocess.STDOUT,
             check=False,
         )
-    if result.returncode or FAILED.search(log.read_bytes()):
-        raise ValueError(f"{operation} reported an error. Inspect {log}")
+    report = log.read_bytes()
+    if result.returncode or FAILED.search(report):
+        if retry and operation == "link" and _retryable_link(report, result.returncode):
+            _check_idle()
+            _staged(root)
+            print(f"First link exited with code {result.returncode}. Retrying once with cached assets.", flush=True)
+            second = log.with_name(log.stem + "-retry.log")
+            return _run_step(root, operation, args, products, second, retry=False)
+        raise ValueError(f"{operation} reported an error (exit {result.returncode}). Inspect {log}")
     for path in products:
         if not path.is_file() or not path.stat().st_size or path.stat().st_mtime_ns == old[path]:
             raise ValueError(f"{operation} did not produce a fresh {path.name}. Inspect {log}")

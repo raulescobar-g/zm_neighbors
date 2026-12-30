@@ -149,6 +149,59 @@ class WindowsBuild(unittest.TestCase):
                 self.assertFalse((self.root / stage.LOCK).exists())
                 self.assertNotIn("link", self.calls)
 
+    def test_relink_is_limited_to_known_first_pass_diagnostics(self):
+        primary = b'Linking "zm_neighbors" (test): processing...done: 4s\r\n'
+        localized = b"^1ERROR: Failed to link localized fastfile 'zm_neighbors' for english.\r\n"
+        dropped = b"^3DROPPED VERTS. 1 warnings\r\n"
+        complete = b'Linking "en_zm_neighbors" (test): processing...done: 1s\r\n'
+        self.assertTrue(native._retryable_link(primary + localized, 1))
+        self.assertTrue(native._retryable_link(primary + dropped + complete, 1))
+        self.assertFalse(native._retryable_link(primary + dropped, 1))
+        self.assertFalse(native._retryable_link(primary + dropped + b"cleanup done: 1s", 1))
+        self.assertFalse(native._retryable_link(primary + dropped + complete, 0))
+        self.assertFalse(native._retryable_link(primary + complete, 1))
+        for fatal in (b"script compile error", b"^1ERROR: bad model", b"FATAL: test"):
+            self.assertFalse(native._retryable_link(primary + fatal + b"\n" + localized, 1))
+
+    def test_retry_requires_a_fresh_success_and_keeps_both_logs(self):
+        old = b"previous"
+        link(self.installed / "zone", old)
+        first = native._existing(self.game)
+        report = (b'Linking "zm_neighbors" (test): processing...done: 4s\n'
+                  b"^1ERROR: Failed to link localized fastfile 'zm_neighbors' for english.\n")
+        cases = ("fail", "stale", "stale language", "success")
+        for result in cases:
+            with self.subTest(result=result):
+                self.calls.clear()
+
+                def simulate(args, **options):
+                    if args[0].name != "linker_modtools.exe":
+                        return self.fake_tool(args, **options)
+                    self.calls.append("link")
+                    if len(self.calls) == 4 or result == "fail":
+                        link(self.zone, b"not deployable")
+                        for name in ("zm_neighbors.ff", "en_zm_neighbors.ff"):
+                            os.utime(self.zone / name, (1000000000, 1000000000))
+                        options["stdout"].write(report)
+                        return subprocess.CompletedProcess(args, 1)
+                    if result == "stale language":
+                        write(self.zone / "zm_neighbors.ff", b"only the main file changed")
+                    elif result == "success":
+                        link(self.zone, b"verified")
+                    return subprocess.CompletedProcess(args, 0)
+
+                if result == "success":
+                    self.build(self.game, side_effect=simulate)
+                    self.assertTrue((self.installed / "zone/zm_neighbors.ff").read_bytes().startswith(b"verified"))
+                else:
+                    with self.assertRaisesRegex(ValueError, "fresh|reported an error"):
+                        self.build(self.game, side_effect=simulate)
+                    self.assertEqual(native._existing(self.game), first)
+                self.assertEqual(self.calls, ["index", "compile", "light", "link", "link"])
+        logs = self.work / "build/native"
+        self.assertEqual(len(list(logs.glob("*-link.log"))), len(cases))
+        self.assertEqual(len(list(logs.glob("*-link-retry.log"))), len(cases))
+
     def test_swap_failure_returns_last_playable_copy(self):
         link(self.installed / "zone", b"old")
         before = native._existing(self.game)
