@@ -28,7 +28,7 @@ A paw print marks the felt tennis ball. Chips display a light star on gold or a 
 
 ## Local asset conversion
 
-The [converter](../tools/art_assets.py) accepts a single named object per file, positive one-based `v/vt/vn` indices, triangles, unit normals and a `usemtl` name from the catalog or the local glass material. Keep `o` and the filename stem identical. For a re-export, remove extra groups, smoothing statements and editor-specific records. Update the catalog’s combined triangle count. Split large props into pieces sharing one pivot. The current pieces each have at most 9,800 triangles.
+The [converter](../tools/art_assets.py) accepts a single named object per file, positive one-based `v/vt/vn` indices, triangles, unit normals and a `usemtl` name from the catalog or the local glass material. Keep `o` and the filename stem identical. For a re-export, remove extra groups, smoothing statements and editor-specific records. Update the catalog’s combined triangle count. Split large props into pieces sharing one pivot. The current pieces each have at most 9,960 triangles. Subdivide long, narrow trim along its length. The native converter can discard very thin triangles as degenerate, even when they have three distinct corners.
 
 `python tools/stage.py --check` converts in memory. During [installation](INSTALL.md) the same writer prepares rigid XMODEL v7 inputs with a single `tag_origin` bone, clockwise triangle order and per-corner normals and UVs. It wraps each model in a literal LZ4 block and generates the local image, material and XModel entries in one GDT. The TIFF reader checks the dimensions and pixel strips of single-page, little-endian, 8-bit RGB files with uncompressed or Deflate data. Mark sheer materials explicitly in the catalog and use straight-alpha RGBA for the curtain, roller shade and chair mesh. Use power-of-two sides between 16 and 4096 pixels.
 
@@ -40,7 +40,7 @@ Format references include the [Blender CoD binary reader](https://github.com/CoD
 
 Large props use `clip_full` brushes for bullets, players and zombies. The rigid models use `BulletCollisionLOD=None` to avoid duplicating every visual triangle in the bullet mesh. Leaves, small details and open spaces outside a prop's clip do not stop bullets. Inspect the clips when changing the shape of cover.
 
-The furniture and landscaping contain 986,294 unique triangles. Counting placed copies gives 2,008,077 before visibility culling, plus the Labs, roll props, structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
+The furniture and landscaping contain 986,506 unique triangles. Counting placed copies gives 2,008,289 before visibility culling, plus the Labs, roll props, structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
 
 ## Finish credits
 

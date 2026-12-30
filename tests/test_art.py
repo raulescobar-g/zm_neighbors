@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import struct
 import unittest
 from functools import lru_cache
@@ -213,6 +214,22 @@ def read_mesh(asset):
 
 
 class VisibleGeometry(unittest.TestCase):
+    def test_thin_trim_survives_single_precision_conversion(self):
+        # Very long bevels on these pieces used to collapse in the linker.
+        # Check the smallest angle after the conversion to XMODEL float32.
+        for asset in ("nb_runner", "nb_combo_02", "nb_broadcast_02"):
+            rows, vertices, _ = read_mesh(asset)
+            points = [struct.unpack("<3f", struct.pack("<3f", *p)) for p in vertices]
+            for row in rows:
+                if not row.startswith("f "):
+                    continue
+                a, b, c = [points[int(ref.split("/")[0]) - 1] for ref in row.split()[1:]]
+                _, middle, longest = sorted((math.dist(a, b), math.dist(b, c), math.dist(c, a)))
+                x, y, z = (b[i] - a[i] for i in range(3))
+                u, v, w = (c[i] - a[i] for i in range(3))
+                twice_area = math.hypot(y*w - z*v, z*u - x*w, x*v - y*u)
+                self.assertGreater(twice_area, 0.00053 * middle * longest, (asset, row))
+
     def test_landscaping_clear_of_playable_zones(self):
         # Check the full canopy, including leaves above head height on the
         # fire escape. Background greenery has no blocking player brushes.

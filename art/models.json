@@ -120,7 +120,7 @@
       "nb_broadcast_02",
       "nb_broadcast_03"
     ],
-    "triangles": 23092
+    "triangles": 23252
   },
   "coffee_bar": {
     "pivot": [
@@ -142,7 +142,7 @@
       "nb_combo_01",
       "nb_combo_02"
     ],
-    "triangles": 10832
+    "triangles": 10860
   },
   "console": {
     "pivot": [
@@ -578,7 +578,7 @@
     "models": [
       "nb_runner"
     ],
-    "triangles": 178
+    "triangles": 202
   },
   "sconce": {
     "pivot": [
