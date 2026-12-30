@@ -11,11 +11,20 @@ import json
 from dataclasses import dataclass
 
 if __package__:
-    from .level import ROOT, SCALE, STOREY, xy
+    from .level import CEILING, ROOT, SCALE, STOREY, xy
 else:
-    from level import ROOT, SCALE, STOREY, xy
+    from level import CEILING, ROOT, SCALE, STOREY, xy
 
 CATALOG = json.loads((ROOT / "art/models.json").read_text(encoding="utf-8"))
+
+# Attachment points on the models, in the same plan space as the pivot.
+# Cords reach the actual ceiling even when a fitting is reused upstairs.
+# The long island lamp also has a separate hanging planter behind it.
+SUSPENSIONS = {
+    "baskets": [(215, 68, 103.25, 0.75), (248, 68, 99.25, 0.75)],
+    "island": [(213, 349, 72.5, 1.375), (213, 403, 72.5, 1.375), (213, 409, 101.5, 0.75)],
+    "paper_light": [(45, 58.5, 94.75, 1.5)],
+}
 
 # West, north, east, south, height in inches. Thin feet, cables, soft leaves
 # and open space below hanging lights deliberately have no separate clip.
@@ -51,14 +60,17 @@ FOOTPRINTS = {
     "galley": [(1, 1, 105, 26, 36)],
     "fridge": [(107, 1, 145, 34, 70)],
     "breakfast": [(36, 77, 102, 119, 36)],
-    "storage": [(154, 1, 273, 18, 31)],
+    # The chest sits under the back shelf in Eddie's walk-in closet.
+    "storage": [(154, 1, 183, 18, 31), (264, 1, 273, 18, 31)],
     "sink": [(252, 50, 275, 111, 36)],
     "toilet": [(246, 122, 274, 138, 28)],
     "shower": [(237, 153, 275, 200, 82)],
-    "utility": [(158, 125, 180, 147, 58)],
+    "utility": [(158, 125, 180, 147, 58), (160, 79, 190, 106, 73)],
     "workstation": [(34, 265, 81, 286, 30), (49, 234, 74, 258, 46)],
     "media": [(118, 209, 134, 268, 26)],
-    "sideboard": [(134, 152, 146, 177, 22)],
+    # The purifier is tall. Keep the separate robot vacuum low enough to
+    # step over on the turn into the bathroom.
+    "sideboard": [(135, 151, 145.5, 161, 20.5), (135, 164, 148, 176.5, 3.5)],
     "sectional": [(3, 169, 35, 258, 35), (35, 169, 62, 200, 18)],
     "double_bed": [(190, 265, 273, 334, 30), (257, 242, 273, 264, 25), (257, 334, 273, 352, 25)],
     "reading_chair": [(143, 248, 162, 310, 36)],
@@ -97,6 +109,22 @@ def place(scene, prop, x=None, y=None, *, z=0, yaw=0, scale=1, collide=True):
         p, q = {0: (p, q), 90: (q, -p), 180: (-p, -q), 270: (-q, p)}[yaw]
         return x + p, y + q
 
+    for u, v, height, radius in SUSPENSIONS.get(prop, ()):
+        p, q = rotate(u, v)
+        top = CEILING[scene.group.split("/", 1)[0]]
+        hook = z + height * scale * SCALE
+        scene.add("steel", p - 0.125, q - 0.125, hook, p + 0.125, q + 0.125, top - 0.75)
+        scene.add("alloy", p - radius, q - radius, top - 0.75, p + radius, q + radius, top, "round_z")
+    if prop == "curtain":
+        # A single rail above the paired window. The concealed brackets
+        # return to the wall on either side of the two sheer panels.
+        p, q = rotate(9, 3.5)
+        u, _ = rotate(106, 3.5)
+        h = z + 96 * scale * SCALE
+        scene.add("alloy", p, q - 0.5, h - 0.75, u, q + 0.5, h + 0.75, "round_x")
+        for t in (p + 1.5, u - 1.5):
+            scene.add("alloy", t - 0.5, 0, h - 0.625, t + 0.5, q, h + 0.625)
+
     if collide:
         for x0, y0, x1, y1, height in FOOTPRINTS.get(prop, ()):
             p, q = rotate(x0, y0)
@@ -127,7 +155,7 @@ def raul(scene):
         "bonsai",
         "media_plant",
     )
-    place(scene, "standing_lamp", y=236)
+    place(scene, "standing_lamp")
     group(scene, "raul/signal", "console")
     scene.add("clip", 127, 144, 42, 129.5, 212, 100)
     group(
@@ -145,15 +173,18 @@ def raul(scene):
     )
     group(scene, "raul/bath", "vanity", "wc", "bathtub", "basin")
     group(scene, "raul/laundry", "laundry", "heater", "feeder")
-    group(scene, "raul/patio", "terrace_set", "planter", "doormat")
+    group(scene, "raul/patio", "terrace_set", "doormat")
+    place(scene, "planter", 145.5, 23.5)
     group(scene, "raul/kitchen", "kitchen", "refrigerator", "runner", "coffee_bar")
     place(scene, "kitchen_print", y=346)
-    place(scene, "bowls", 232, 324)
-    place(scene, "island", y=381)
+    # The low feeding stand sits against the end of the island. Keep the mat
+    # just clear of the retracting partition's travel.
+    place(scene, "bowls", 212, 325)
+    place(scene, "island")
     scene.group = "kitchen/signal"
     scene.add("clip", 127, 398, 54, 137, 427, 68)
     group(scene, "raul/garage", "workbench", "garage_cabinet")
-    place(scene, "sedan", 430, 426, scale=0.78)
+    place(scene, "sedan", 430, 424, scale=0.85)
 
 
 def eddie(scene):
@@ -168,83 +199,95 @@ def eddie(scene):
         "fan_west",
         "gallery",
     )
-    place(scene, "sideboard", y=155)
+    place(scene, "sideboard")
     group(scene, "eddie/signal", "media")
     scene.add("clip", 126, 216, 42, 130, 263, 84)
-    # The mystery box occupies the space left open in the north counter run.
-    group(scene, "eddie/kitchen", "fridge", "breakfast", "storage")
+    group(scene, "eddie/kitchen", "galley", "fridge", "breakfast")
+    group(scene, "eddie/closet", "storage")
     group(scene, "eddie/bedroom", "linen", "fan_east")
     place(scene, "double_bed", y=301)
-    place(scene, "reading_chair", x=152, scale=0.84)
+    # Keep the aisle past the dresser clear of the riser beside the bed.
+    place(scene, "reading_chair", x=151.25, scale=0.9)
     group(scene, "eddie/bath", "toilet", "sink", "shower", "utility")
-    scene.group = "eddie/balcony"
-    place(scene, "ficus", 127, 347, scale=0.8)
 
 
-def maya(scene):
-    group(scene, "maya/kitchen", "galley", "fridge")
+def fer(scene):
+    group(scene, "fer/kitchen", "galley", "fridge")
     place(scene, "breakfast", 76, 85, scale=0.9)
-    scene.group = "maya/living"
+    scene.group = "fer/living"
     place(scene, "sofa", 23, 198, yaw=180, scale=0.87)
-    place(scene, "prints", 1, 198, yaw=180, scale=0.88)
+    place(scene, "prints", 0.44, 198, yaw=180, scale=0.88)
     place(scene, "glass_table", 73, 198, yaw=180, scale=0.8)
     place(scene, "woolrug", 59, 198, yaw=90, scale=0.72)
     place(scene, "paper_light", 65, 200)
     place(scene, "bookcase")
-    group(scene, "maya/signal", "broadcast")
-    scene.group = "maya/radio room"
-    place(scene, "prints", 78, 357, z=33, yaw=270, scale=0.88)
+    group(scene, "fer/signal", "broadcast")
+    scene.group = "fer/radio room"
+    place(scene, "prints", 78, 357.56, z=33, yaw=270, scale=0.88)
     place(scene, "baskets", 14, 283, z=16, yaw=90, scale=0.93)
     place(scene, "ficus", 20, 309, scale=0.83)
-    scene.group = "maya/bedroom"
-    place(scene, "double_bed", 233, 77, scale=0.91)
-    place(scene, "curtain", 211, 5, scale=0.87)
-    scene.group = "maya/bath"
-    place(scene, "toilet", 258, 169)
-    place(scene, "vanity", 254, 226, yaw=180, scale=0.9)
-    group(scene, "maya/nursery", "potting")
+    scene.group = "fer/bedroom"
+    place(scene, "double_bed", 235.75, 77, scale=0.91)
+    place(scene, "curtain", 211, 4)
+    scene.group = "fer/bath"
+    place(scene, "toilet", 262, 169)
+    place(scene, "vanity", 255, 230.625, yaw=180, scale=0.9)
+    group(scene, "fer/nursery", "potting")
     for i, x in enumerate((159, 176, 191, 206)):
         place(scene, "ficus", x, 340, z=43.5, scale=0.42 + 0.1 * (i % 2), yaw=i * 90, collide=False)
     place(scene, "bonsai", 161, 262, scale=0.8)
     place(scene, "planter", 257, 350, yaw=90, scale=0.6)
 
 
-def luis(scene):
-    scene.group = "luis/lounge"
-    place(scene, "sectional", 153, 161, scale=0.87)
-    place(scene, "greenrug", 168, 165, scale=0.88)
-    place(scene, "media", 262, 158)
+def mau(scene):
+    scene.group = "mau/lounge"
+    # Leave a running lane behind the sectional to the bathroom and booth.
+    place(scene, "sectional", 168, 161, scale=0.87)
+    place(scene, "greenrug", 183, 165, scale=0.88)
+    place(scene, "media", 261, 158)
     place(scene, "fan_east", 191, 170)
-    place(scene, "media_plant", 124, 17, scale=0.92)
-    scene.group = "luis/kitchen"
-    place(scene, "galley", 255, 57, yaw=270)
+    place(scene, "media_plant", 254, 219, yaw=180, scale=0.92)
+    scene.group = "mau/kitchen"
+    place(scene, "galley", 256.5, 57, yaw=270)
+    place(scene, "fridge", 133, 17)
     place(scene, "breakfast", 181, 73, yaw=180, scale=0.71)
-    scene.group = "luis/bedroom"
+    scene.group = "mau/bedroom"
     for prop in ("platform_bed", "bedrug", "nightstand"):
-        place(scene, prop, *[n * 0.86 + 3 for n in CATALOG[prop]["pivot"]], scale=0.86)
+        x, y = CATALOG[prop]["pivot"]
+        place(scene, prop, x * 0.86, y * 0.86 + 3, scale=0.86)
     place(scene, "paper_light", 54, 61)
-    scene.group = "luis/bath"
-    place(scene, "bathtub", 22, 193, yaw=270, scale=0.86)
-    place(scene, "wc", 88, 162)
-    place(scene, "vanity", 86, 227, yaw=180, scale=0.75)
-    scene.group = "luis/booth"
-    place(scene, "office", 35, 317, yaw=180, scale=0.81)
-    place(scene, "microphone")
-    group(scene, "luis/studio", "keys", "studio_wall", "six_string")
+    scene.group = "mau/bath"
+    place(scene, "bathtub", 23, 193, yaw=270, scale=0.86)
+    place(scene, "wc", 89.25, 156.75)
+    place(scene, "vanity", 90.75, 229.625, yaw=180, scale=0.68)
+    scene.group = "mau/booth"
+    # The desk's wall art is 30.5 inches east of its original pivot.
+    place(scene, "office", 30.5 * 0.81, 317, yaw=180, scale=0.81)
+    place(scene, "microphone", 86, 273)
+    group(scene, "mau/studio", "keys", "studio_wall", "six_string")
     place(scene, "greenrug", 174, 298, yaw=90, scale=0.69)
-    group(scene, "luis/signal", "combo")
+    group(scene, "mau/signal", "combo")
 
 
 def garden(scene):
     group(scene, "court/stair rails", "stair_rail", "escape_rail")
     scene.group = "court/entrances"
-    for x, y, z, yaw in ((132, 49, 0, 0), (220, -9, STOREY, 0), (443, -15, 0, 90), (443, -15, STOREY, 90)):
+    # Seat each backplate on the siding. The patio has a narrow return
+    # between the trim of the entrance and the inside corner.
+    place(scene, "sconce", 133.5, 48, z=19.5, scale=0.82)
+    for x, y, z, yaw in ((220, -10.8, STOREY, 0), (441.2, -15, 0, 90), (441.2, -15, STOREY, 90)):
         place(scene, "sconce", x, y, z=z, yaw=yaw)
     for x in (497, 580):
-        place(scene, "sconce", x, 344)
+        place(scene, "sconce", x, 342.2)
     scene.group = "court/garden"
-    for x, y, size, turn in ((340, 36, 1.7, 0), (371, 68, 2.2, 90), (343, 93, 1.42, 180)):
-        place(scene, "bonsai", x, y, z=37, yaw=turn, scale=size, collide=False)
+    # The three trunks line up with the small clips through the raised bed.
+    # Keep low planting inside the edging and foliage below the gallery.
+    for x, y, size, turn in ((340, 36, 0.5, 0), (371, 68, 0.68, 90), (343, 93, 0.46, 180)):
+        place(scene, "courtyard_tree", x, y, z=37, yaw=turn, scale=size, collide=False)
+    for i, (x, y) in enumerate(((334, 30), (366, 34), (337, 62), (380, 58), (337, 92), (373, 96))):
+        place(scene, "hedge", x, y, z=37, yaw=i % 4 * 90, scale=0.47 + 0.06 * (i % 2), collide=False)
+    for i, x in enumerate((243, 264, 285, 306, 325)):
+        place(scene, "hedge", x, -87, z=19, yaw=i % 4 * 90, scale=0.38 + 0.04 * (i % 3), collide=False)
 
     scene.group = "court/landscape"
     for x, y, z, size, turn in (

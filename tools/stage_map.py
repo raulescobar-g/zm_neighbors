@@ -35,16 +35,18 @@ PREFABS = {
 # A .map can override these in a local alignment file, in degrees.
 YAW_OFFSETS = {
     "quick_revive": 90,
-    "juggernog": 0,
+    "juggernog": 90,
     "speed_cola": 90,
     "double_tap": 90,
     "power": 90,
     "pap": 180,
     "wallbuy_1": -90,
     "wallbuy_2": -90,
-    "box": 0,
+    "box": -90,
 }
 CORE = "_prefabs/zm/zm_core/"
+CHEST_LAYOUT = "_prefabs/zm/zm_giant/script/zm_giant_magicboxes.map"
+CHEST_PLATFORM = "_prefabs/zm/zm_giant/geo/zm_giant_magicbox_platform.map"
 SETUP = {
     "volume_sun",
     "umbra_volume",
@@ -264,17 +266,30 @@ def _chest(entities):
     return points[0], barriers[0]
 
 
+def _local_start_chest(root):
+    """The base tools can ship the stand and its playable pair separately."""
+    path = safe_path(root, "map_source/" + CHEST_LAYOUT)
+    if not path.is_file():
+        return None
+    # Read only the two top-level gameplay records. Do not place this entire
+    # multi-location prefab or import any of its other chests or scenery.
+    level = parse_map(path.read_text(encoding="utf-8-sig", errors="surrogateescape"), str(path))
+    names = {"start_chest", "start_chest_zbarrier"}
+    return _chest([e for e in level.entities if e.fields.get("script_noteworthy") in names])
+
+
 def _relocate_box(marker, pair):
-    """Some ZM templates have a stamped chest instead of a complete prefab."""
+    """Put the matching use point and animated chest together on the stand."""
     if marker["yaw"] % 90:
         raise ValueError("A stamped box requires an axis-aligned marker or a complete box prefab")
     x, y, z = marker["origin"]
     point, barrier = pair
-    # Keep the local template's animation/board settings. Only the placement
-    # and identity change. The brush below is a new collision base.
-    for ent, height in ((point, 15), (barrier, 14)):
-        fields = {k: v for k, v in ent.fields.items() if k not in ("classname", "target", "targetname")}
-        fields.update(markers.transform({**marker, "origin": [x, y, z + height]}))
+    for ent in (point, barrier):
+        fields = {
+            k: v for k, v in ent.fields.items()
+            if k not in ("classname", "target", "targetname", "angle", "angles", "origin")
+        }
+        fields.update(markers.transform({**marker, "origin": [x, y, z + 14.25]}))
         if ent is point:
             fields["targetname"] = "treasure_chest_use"
         yield iwmap.entity("neighbors/box/" + ent.kind, ent.fields["classname"], fields)
@@ -326,17 +341,36 @@ def stock_items(root, template, data, overrides):
                 complete = None
         if role == "box" and not complete:
             pair = _chest([*template.entities, *contents])
+            stand = (
+                "model" not in spec
+                and name.casefold() == CORE + PREFABS["box"] + ".map"
+                and bool(contents)
+                and all(e.kind == "misc_model" for e in contents)
+            )
+            if stand and not pair:
+                pair = _local_start_chest(root)
             if not pair or "model" in spec:
                 raise ValueError(
-                    f"No complete Mystery Box in {name} or the stock template. "
+                    f"No complete Mystery Box in {name}, the stock template or {CHEST_LAYOUT}. "
                     "Specify a single complete box with --prefabs."
                 )
             generated.extend(_relocate_box(adjusted, pair))
             x, y, z = adjusted["origin"]
-            w, d = (16, 48) if adjusted["yaw"] % 180 == 0 else (48, 16)
-            clip = iwmap.box((x - w, y - d, z, x + w, y + d, z + 28), "clip", key="neighbors/box/clip")
-            inventory[role] = "relocated local template chest + new clip"
-            continue
+            w, d = (48, 16) if adjusted["yaw"] % 180 == 0 else (16, 48)
+            clip = iwmap.box((x - w, y - d, z, x + w, y + d, z + 36), "clip", key="neighbors/box/clip")
+            if stand:
+                # The core display stand uses a plywood material that the
+                # base install does not provide. The actual chest platform
+                # uses the included wood models and runs along local Y.
+                name = CHEST_PLATFORM
+                contents = list(_prefab_contents(root, name))
+                if not contents or any(e.kind != "misc_model" for e in contents):
+                    raise ValueError(f"Expected a scenery-only Mystery Box platform: {name}")
+                adjusted = {**adjusted, "yaw": adjusted["yaw"] + 90}
+                inventory["box_setup"] = "one local start_chest and matching animated barrier"
+            else:
+                inventory[role] = "relocated local template chest + new clip"
+                continue
         if not contents:
             raise ValueError(f"Empty {role} prefab: {name}")
         if name.casefold() in (n.casefold() for n in inventory.values()):

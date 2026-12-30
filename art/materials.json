@@ -1,6 +1,7 @@
 {
   "nb_aluminum": {
     "color": "nb_aluminum",
+    "gloss": [3.8, 7.8],
     "surface": "metal"
   },
   "nb_ash": {
@@ -10,10 +11,12 @@
   },
   "nb_backsplash": {
     "color": "nb_backsplash",
+    "gloss": [3.9, 6.3],
     "surface": "rock"
   },
   "nb_bark": {
     "color": "nb_bark",
+    "gloss": [0.4, 2.2],
     "normal": "nb_bark_n",
     "surface": "wood"
   },
@@ -24,15 +27,24 @@
   },
   "nb_canvas": {
     "color": "nb_canvas",
+    "gloss": [0, 1.7],
     "normal": "nb_linen_n",
+    "surface": "cloth"
+  },
+  "nb_carpet": {
+    "color": "nb_carpet",
+    "gloss": [0, 1.6],
+    "normal": "nb_rug_n",
     "surface": "cloth"
   },
   "nb_ceramic": {
     "color": "nb_ceramic",
+    "gloss": [4.8, 7.4],
     "surface": "rock"
   },
   "nb_chalk": {
     "color": "nb_chalk",
+    "gloss": [0, 1.4],
     "normal": "nb_wall_n",
     "surface": "plaster"
   },
@@ -52,6 +64,7 @@
   },
   "nb_cushion": {
     "color": "nb_cushion",
+    "gloss": [0, 2],
     "normal": "nb_linen_n",
     "surface": "cloth"
   },
@@ -66,6 +79,7 @@
   },
   "nb_duvet": {
     "color": "nb_duvet",
+    "gloss": [0.4, 2.8],
     "normal": "nb_quilt_n",
     "surface": "cloth"
   },
@@ -76,6 +90,8 @@
   },
   "nb_fern": {
     "color": "nb_fern",
+    "gloss": [1, 3.4],
+    "normal": "nb_leaf_n",
     "surface": "foliage"
   },
   "nb_foliage": {
@@ -84,14 +100,22 @@
   },
   "nb_frame": {
     "color": "nb_frame",
+    "gloss": [2.3, 4.8],
     "surface": "wood"
   },
   "nb_gilt": {
     "color": "nb_gilt",
+    "gloss": [6, 9.5],
     "surface": "metal"
+  },
+  "nb_glass_edge": {
+    "color": "nb_glass_edge",
+    "gloss": [9, 12],
+    "surface": "glass"
   },
   "nb_granite": {
     "color": "nb_granite",
+    "gloss": [4.4, 8],
     "surface": "rock"
   },
   "nb_grey": {
@@ -106,6 +130,7 @@
   },
   "nb_lantern": {
     "color": "nb_lantern",
+    "emission": 1.35,
     "surface": "cloth"
   },
   "nb_lawn": {
@@ -115,17 +140,43 @@
   },
   "nb_leaf": {
     "color": "nb_leaf",
+    "normal": "nb_leaf_n",
     "surface": "foliage"
   },
   "nb_leather": {
     "color": "nb_leather",
+    "gloss": [2.5, 4.5],
     "normal": "nb_hide_n",
     "surface": "cloth"
+  },
+  "nb_led": {
+    "color": "nb_led",
+    "emission": 1.15,
+    "gloss": [1, 2],
+    "surface": "plastic"
+  },
+  "nb_lens": {
+    "color": "nb_lens",
+    "emission": 4.5,
+    "gloss": [1, 2],
+    "surface": "plastic"
+  },
+  "nb_limestone": {
+    "color": "nb_limestone",
+    "gloss": [0.8, 2.8],
+    "normal": "nb_limestone_n",
+    "surface": "rock"
   },
   "nb_maple": {
     "color": "nb_maple",
     "normal": "nb_grain_n",
     "surface": "wood"
+  },
+  "nb_mesh": {
+    "color": "nb_mesh",
+    "normal": "nb_mesh_n",
+    "sheer": true,
+    "surface": "cloth"
   },
   "nb_metal": {
     "color": "nb_swatches",
@@ -138,6 +189,7 @@
   },
   "nb_monitor": {
     "color": "nb_monitor",
+    "gloss": [2, 4],
     "surface": "plastic"
   },
   "nb_moss": {
@@ -165,6 +217,12 @@
     "normal": "nb_woven_n",
     "surface": "cloth"
   },
+  "nb_parquet": {
+    "color": "nb_parquet",
+    "gloss": [2.9, 5.5],
+    "normal": "nb_parquet_n",
+    "surface": "wood"
+  },
   "nb_pecan": {
     "color": "nb_pecan",
     "normal": "nb_pale_n",
@@ -172,24 +230,41 @@
   },
   "nb_planks": {
     "color": "nb_planks",
+    "gloss": [2.8, 5.4],
     "normal": "nb_floor_n",
     "surface": "wood"
   },
   "nb_porcelain": {
     "color": "nb_porcelain",
+    "gloss": [4.6, 6.9],
+    "normal": "nb_porcelain_n",
     "surface": "rock"
   },
   "nb_pottery": {
     "color": "nb_pottery",
+    "gloss": [1, 2.8],
     "surface": "rock"
+  },
+  "nb_putty": {
+    "color": "nb_putty",
+    "gloss": [2, 4.4],
+    "normal": "nb_wall_n",
+    "surface": "wood"
   },
   "nb_quartz": {
     "color": "nb_quartz",
+    "gloss": [5, 7.6],
     "surface": "rock"
   },
   "nb_rail": {
     "color": "nb_rail",
+    "gloss": [2.5, 5.4],
     "surface": "metal"
+  },
+  "nb_roller": {
+    "color": "nb_roller",
+    "sheer": true,
+    "surface": "cloth"
   },
   "nb_rubber": {
     "color": "nb_rubber",
@@ -197,6 +272,7 @@
   },
   "nb_sage": {
     "color": "nb_sage",
+    "normal": "nb_leaf_n",
     "surface": "foliage"
   },
   "nb_sand": {
@@ -205,11 +281,17 @@
   },
   "nb_screen": {
     "color": "nb_screen",
+    "gloss": [7, 9.5],
     "surface": "glass"
+  },
+  "nb_scroll": {
+    "color": "nb_scroll",
+    "surface": "cloth"
   },
   "nb_sheer": {
     "color": "nb_sheer",
     "normal": "nb_linen_n",
+    "sheer": true,
     "surface": "cloth"
   },
   "nb_shell": {
@@ -217,18 +299,37 @@
     "normal": "nb_wall_n",
     "surface": "plaster"
   },
+  "nb_shiba": {
+    "color": "nb_shiba",
+    "gloss": [0, 1.7],
+    "surface": "cloth"
+  },
   "nb_sidegrain": {
     "color": "nb_sidegrain",
     "normal": "nb_walnut_n",
     "surface": "wood"
   },
+  "nb_siding": {
+    "color": "nb_siding",
+    "gloss": [0.8, 2.6],
+    "normal": "nb_siding_n",
+    "surface": "wood"
+  },
+  "nb_siding_cool": {
+    "color": "nb_siding_cool",
+    "gloss": [0.8, 2.6],
+    "normal": "nb_siding_n",
+    "surface": "wood"
+  },
   "nb_slab": {
     "color": "nb_slab",
+    "gloss": [1.7, 3.3],
     "normal": "nb_slab_n",
     "surface": "concrete"
   },
   "nb_slate": {
     "color": "nb_slate",
+    "gloss": [2, 5.3],
     "surface": "metal"
   },
   "nb_sofa": {
@@ -238,10 +339,12 @@
   },
   "nb_stone": {
     "color": "nb_stone",
+    "gloss": [4, 6.6],
     "surface": "rock"
   },
   "nb_throw": {
     "color": "nb_throw",
+    "gloss": [0, 1.7],
     "normal": "nb_linen_n",
     "surface": "cloth"
   },
@@ -252,10 +355,13 @@
   },
   "nb_tile": {
     "color": "nb_tile",
+    "gloss": [4.3, 6.9],
+    "normal": "nb_tile_n",
     "surface": "rock"
   },
   "nb_velvet": {
     "color": "nb_velvet",
+    "gloss": [0, 1.8],
     "normal": "nb_stretch_n",
     "surface": "cloth"
   },
@@ -286,6 +392,7 @@
   },
   "nb_wool": {
     "color": "nb_wool",
+    "gloss": [0, 1.7],
     "normal": "nb_rug_n",
     "surface": "cloth"
   }

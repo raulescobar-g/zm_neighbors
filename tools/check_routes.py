@@ -82,6 +82,7 @@ class Routes:
 
     def __init__(self, scene, data, radius=RADIUS, step=STEP):
         self.data = data
+        self.passages = scene.passages
         self.radius = radius
         self.boxes = [s.bounds for s in scene.solids]
         self.objects = stage_markers.placements(data)
@@ -165,6 +166,31 @@ class Routes:
     def samples(self, region_ids):
         return (p for p, r in self.region.items() if r in region_ids)
 
+    def crosses(self, opening, cells):
+        """Check a short path between the two jambs without circling the room."""
+        a, b = opening.start, opening.end
+        n = 0 if a[0] == b[0] else 1
+        t = 1 - n
+        plane = a[n]
+        low, high = sorted((a[t], b[t]))
+        # Work in normal/tangent coordinates. Keep enough room on either
+        # side to sidestep a handle, but never leave the immediate threshold.
+        near = {
+            (p[n], p[t]) for p in cells
+            if abs(p[2] - opening.floor) < 5 and abs(p[n] - plane) <= 29 and low - 8 < p[t] < high + 8
+        }
+        todo = [p for p in near if p[0] <= plane - 20]
+        near.difference_update(todo)
+        while todo:
+            x, y = todo.pop()
+            if x >= plane + 20:
+                return True
+            for other in ((x + GRID, y), (x - GRID, y), (x, y + GRID), (x, y - GRID)):
+                if other in near:
+                    near.remove(other)
+                    todo.append(other)
+        return False
+
     def diagnose(self):
         problems = []
         spawns = []
@@ -186,6 +212,9 @@ class Routes:
         # so that testing all combinations is still cheap.
         all_regions = self.reachable(self.all_open)
         all_cells = list(self.samples(all_regions))
+        for opening in self.passages:
+            if not self.crosses(opening, all_cells):
+                problems.append(f"blocked doorway: {opening.label} at {opening.start} to {opening.end}")
         zones_by_region = defaultdict(dict)
         unzoned = []
         for point in all_cells:
@@ -227,15 +256,16 @@ class Routes:
                 problems.append(f"blocked customer position at {role}: {front}")
 
         for i, d in enumerate(self.doors):
-            trigger = d["trigger"]
-            slab = d["bounds"]
-            narrow = 0 if slab[3] - slab[0] < slab[4] - slab[1] else 1
-            sides = {
-                p[narrow] < slab[narrow]
-                for p in all_cells
-                if contains(p, trigger) and not self.mask[p] & (1 << i)
-            }
-            if len(sides) != 2:
+            try:
+                sides = stage_markers.door_sides(d)
+            except ValueError as error:
+                # Retain any route leaks found above even on a malformed gate.
+                problems.append(str(error))
+                continue
+            if not all(
+                any(contains(p, side) and not self.mask[p] & (1 << i) for p in all_cells)
+                for side in sides
+            ):
                 problems.append(f"gate {d['to']} cannot be used from both sides")
         paid = self.all_open ^ next(1 << i for i, d in enumerate(self.doors) if d["cost"] == 0)
         before_return = self.reachable(paid)

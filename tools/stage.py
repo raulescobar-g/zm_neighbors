@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tempfile
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,9 +32,19 @@ MAP = "map_source/zm/zm_neighbors.map"
 GSC = "usermaps/zm_neighbors/scripts/zm/zm_neighbors.gsc"
 CSC = "usermaps/zm_neighbors/scripts/zm/zm_neighbors.csc"
 ZONE = "usermaps/zm_neighbors/zone_source/zm_neighbors.zone"
-TARGETS = (MAP, GSC)
+TARGETS = (MAP, GSC, ZONE)
 BACKUP = ".zm_neighbors-backup"
 LOCK = ".zm_neighbors-stage.lock"
+TEMPLATE = "rex/templates/ZM Mod Level"
+TEMPLATE_FILES = (
+    "map_source/zm/template.map",
+    "usermaps/template/scripts/zm/template.gsc",
+    "usermaps/template/scripts/zm/template.csc",
+    "usermaps/template/sound/zoneconfig/template.szc",
+    "usermaps/template/zone/loadingimage.png",
+    "usermaps/template/zone/previewimage.png",
+    "usermaps/template/zone_source/template.zone",
+)
 
 
 def unpack(blob):
@@ -83,8 +94,12 @@ def _one(code, pattern, description):
 
 
 def script_additions():
-    script = (PROJECT / "gameplay/circuit.gsc").read_text(encoding="ascii")
-    _function(_mask(script), "neighbors_circuit")
+    parts = []
+    for name in ("circuit", "roulette", "malik"):
+        part = (PROJECT / f"gameplay/{name}.gsc").read_text(encoding="ascii")
+        _function(_mask(part), "neighbors_" + name)
+        parts.append(part.rstrip())
+    script = "\n\n".join(parts) + "\n"
     edges = [
         f'    zm_zonemgr::add_adjacent_zone( "{a}", "{b}", "nb_open_{key}" );'
         for (a, b), key in markers.LINKS.items()
@@ -95,11 +110,19 @@ def script_additions():
 def patch_gsc(source):
     code = _mask(source)
     if re.search(
-        r"\bneighbors_circuit\b|\badd_adjacent_zone\s*\(|\blevel\.dog_rounds_allowed\s*=", code, re.IGNORECASE
+        r"\bneighbors_(circuit|roulette|malik)\b|\badd_adjacent_zone\s*\(|"
+        r"\blevel\.(dog_rounds_allowed|dog_setup_func|dog_round_track_override)\s*=", code, re.IGNORECASE
     ):
         raise ValueError("Found gameplay edits in the map GSC. Start from a fresh ZM Mod Level.")
+    imports = code.replace("\\", "/")
     for module in ("zm/zm_usermap", "zm/_zm_zonemgr", "zm/_zm_utility", "shared/flag_shared"):
-        _one(code.replace("\\", "/"), r"#using\s+scripts/" + module + r"\s*;", f"#using scripts/{module}")
+        _one(imports, r"#using\s+scripts/" + module + r"\s*;", f"#using scripts/{module}")
+    extra = ""
+    for module in ("zm/_zm_score", "zm/_zm_powerups", "shared/clientfield_shared"):
+        if not re.search(r"#using\s+scripts/" + module + r"\s*;", imports, re.IGNORECASE):
+            extra += "#using scripts\\" + module.replace("/", "\\") + ";\n"
+    # BO3 parses all #using declarations before the first #precache.
+    last_import = list(re.finditer(r"#using\s+[^;]+;", imports, re.IGNORECASE))[-1]
     start, end = _function(code, "main")
     main = code[start:end]
     init = _one(main, r"\bzm_usermap\s*::\s*main\s*\(\s*\)\s*;", "stock Zombies entry point")
@@ -114,22 +137,26 @@ def patch_gsc(source):
     assignments = _mask(source[start:end], strings=False)
     _one(assignments, rf'\b{manage[1]}\s*\[\s*0\s*\]\s*=\s*"start_zone"\s*;', "initial start_zone")
     _, zone_end = _function(code, callback[1])
-    quest, edges = script_additions()
+    scripts, edges = script_additions()
     edits = [
-        (start + init.start(), "level.dog_rounds_allowed = false;\n    "),
-        (start + manage.end(), "\n    level thread neighbors_circuit();"),
+        (last_import.end(), "".join(f'\n#precache( "model", "{name}" );' for name in art_assets.RUNTIME_MODELS)),
+        (
+            start + init.start(),
+            "level.dog_rounds_allowed = true;\n    level.dog_setup_func = &neighbors_malik;\n    ",
+        ),
+        (start + manage.end(), "\n    level thread neighbors_circuit();\n    level thread neighbors_roulette();"),
         (zone_end, "\n" + edges + "\n"),
     ]
     for offset, addition in sorted(edits, reverse=True):
         source = source[:offset] + addition + source[offset:]
-    return source.rstrip("\n") + "\n\n" + quest
+    return extra + source.rstrip("\n") + "\n\n" + scripts
 
 
 def project_inputs():
     data = markers.read_json(PROJECT / "data/gameplay.json")
     markers.validate(data)
     art = stage_map.read_art(unpack((PROJECT / MAP).read_bytes()))
-    quest, edges = script_additions()
+    scripts, edges = script_additions()
     # Exercise the same brush writer and parser in offline mode. No substitute
     # game assets, prefab implementations or stock scripts are synthesized.
     entities = list(markers.gameplay_entities(data, None))
@@ -146,19 +173,22 @@ def project_inputs():
         "nb_return",
         "nb_return_hint",
     ):
-        if names.count(name) != 1 or f'"{name}"' not in quest:
+        expected = 2 if name == "nb_return_hint" else 1
+        if names.count(name) != expected or f'"{name}"' not in scripts:
             raise ValueError(f"Missing or duplicate quest binding: {name}")
+    if names.count("zombie_door") != 12:
+        raise ValueError("Expected two use triggers for each of the six doors")
     for door in test.entities:
         if door.fields.get("targetname") == "zombie_door" and (
             names.count(door.fields["target"]) != 1 or door.fields["script_flag"] not in edges
         ):
             raise ValueError("Unbound stock zombie door")
-    if '"nb_open_return"' not in edges or '"nb_open_return"' not in quest:
+    if '"nb_open_return"' not in edges or '"nb_open_return"' not in scripts:
         raise ValueError("Missing return connection")
     count = sum(len(z["spawns"]) for z in data["zones"])
     print(
         f"Source OK: {art.world.brushes} world brushes, 4 starts, {len(data['zones'])} zones, "
-        f"{count} risers, 6 purchases, 5 resets and a return shutter."
+        f"{count} risers, {count} Malik locations, 6 purchases, 5 resets and a return shutter."
     )
     return art, data
 
@@ -181,10 +211,15 @@ def _load_backup(root, current):
     if not base.exists():
         return None, None
     manifest = markers.read_json(stage_map.safe_path(root, BACKUP + "/manifest.json"))
-    if manifest.get("version") != 1 or not isinstance(manifest.get("files"), dict):
+    if manifest.get("version") not in (1, 2) or not isinstance(manifest.get("files"), dict):
         raise ValueError(f"Invalid backup manifest in {base}")
     originals = {}
     for target in TARGETS:
+        if target == ZONE and manifest["version"] == 1 and ZONE not in manifest["files"]:
+            # The two-file stager never touched the zone file. Restore leaves
+            # it alone. A later restage saves it before the first change.
+            originals[target] = current[target]
+            continue
         entry = manifest["files"].get(target)
         if not isinstance(entry, dict) or any(
             not re.fullmatch("[a-f0-9]{64}", str(entry.get(k, ""))) for k in ("original", "staged")
@@ -232,6 +267,12 @@ def _save_backup(root, originals, manifest, first):
             _atomic_write(Path(temp) / "manifest.json", record)
             os.rename(temp, dest)
     else:
+        if ZONE not in _load_backup(root, originals)[1]["files"]:
+            name = BACKUP + "/" + Path(ZONE).name
+            existing = _existing(root, name)
+            if existing not in (None, originals[ZONE]):
+                raise ValueError("Existing zone backup differs from this installation")
+            _change(root, name, existing, originals[ZONE])
         _atomic_write(dest / "manifest.json", record)
     _load_backup(root, originals)
 
@@ -322,15 +363,96 @@ def _install(root, existing, desired):
         raise
 
 
-def _check_support_files(root):
-    zone = _mask(unpack(_read(root, ZONE)), strings=False).replace("\\", "/")
+def _check_support_files(zone_source, client):
+    zone = _mask(unpack(zone_source), strings=False).replace("\\", "/")
     for ext in ("gsc", "csc"):
         _one(
             zone,
             rf'(?m)^\s*scriptparsetree\s*,\s*"?scripts/zm/zm_neighbors\.{ext}"?\s*$',
             f"scriptparsetree for the map .{ext}",
         )
-    _function(_mask(unpack(_read(root, CSC))), "main")
+    _function(_mask(unpack(client)), "main")
+
+
+def _fresh_sources(root):
+    """Instantiate the owner's installed template without launching the editor."""
+    source = stage_map.safe_path(root, TEMPLATE)
+    if not source.is_dir():
+        raise ValueError(f"Missing {source}. Choose the root of the installed BO3 Mod Tools.")
+    actual = set()
+    for directory, children, files in os.walk(source):
+        for name in children + files:
+            path = Path(directory) / name
+            stage_map.safe_path(root, path.relative_to(root).as_posix())
+        actual.update((Path(directory) / name).relative_to(source).as_posix() for name in files)
+    if actual != set(TEMPLATE_FILES):
+        raise ValueError("Unexpected ZM Mod Level contents. Use New in the installed Launcher instead.")
+    files = {}
+    for relative in TEMPLATE_FILES:
+        dest = relative.replace("template", "zm_neighbors")
+        blob = _read(root, f"{TEMPLATE}/{relative}")
+        if not blob:
+            raise ValueError(f"Empty local template input: {relative}")
+        if not relative.endswith(".png"):
+            blob = blob.replace(b"template", b"zm_neighbors")
+        if dest == MAP:
+            # New Radiant entities and brushes need new identities. Keep the
+            # template's original encoding, spacing and line endings.
+            blob = re.sub(
+                rb'(?m)^(\s*guid\s+"\{)[\da-fA-F-]{36}(\}")',
+                lambda match: match[1] + str(uuid.uuid4()).encode("ascii") + match[2],
+                blob,
+            )
+        files[dest] = blob
+    stage_map._template_factory(stage_map.parse_map(unpack(files[MAP]), "installed template"))
+    _check_support_files(files[ZONE], files[CSC])
+    patch_gsc(unpack(files[GSC]))  # Check hooks, leave the new level pristine.
+    return files
+
+
+def new_level(root, *, apply=False):
+    """Fallback for split Steam installs where the Launcher cannot find BO3."""
+    root = root.resolve(strict=True)
+    if not root.is_dir() or root == PROJECT:
+        raise ValueError("Choose the Mod Tools installation directory, separate from this checkout.")
+
+    def check_empty():
+        for target in (MAP, "usermaps/zm_neighbors", BACKUP):
+            path = stage_map.safe_path(root, target)
+            if path.exists():
+                raise ValueError(
+                    f"Refusing to replace {path}. Use the normal staging dry run for an existing level."
+                )
+
+    check_empty()
+    files = _fresh_sources(root)
+    print(f"Fresh ZM Mod Level: {root / MAP} and {root / 'usermaps/zm_neighbors'}")
+    if not apply:
+        print("Dry run only. No files written.")
+        return
+    with _lock(root):
+        check_empty()
+        missing_parents = set()
+        for name in files:
+            folder = (root / name).parent
+            while folder != root and not folder.exists():
+                missing_parents.add(folder)
+                folder = folder.parent
+        created = []
+        try:
+            for folder in sorted(missing_parents, key=lambda p: len(p.parts)):
+                folder.mkdir()
+                created.append(folder)
+            _install(root, dict.fromkeys(files), files)
+        except (OSError, ValueError, KeyboardInterrupt):
+            # Never remove an existing directory or any concurrent edits.
+            for folder in reversed(created):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    pass
+            raise
+    print("Created and verified the stock template. Now dry-run staging without --new-level.")
 
 
 def stage(root, *, apply=False, restore=False, prefabs=None):
@@ -346,20 +468,34 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
             raise ValueError(f"No staging backup at {root / BACKUP}")
         desired = dict(originals)
     else:
-        _check_support_files(root)
         originals = originals or dict(current)
+        _check_support_files(originals[ZONE], _read(root, CSC))
+        zone_source = unpack(originals[ZONE])
+        # A script precache declares the name to the VM. The linker also
+        # needs an explicit asset dependency for a model set only at runtime.
+        active = _mask(zone_source, strings=False)
+        for name in art_assets.RUNTIME_MODELS:
+            if re.search(rf'(?im)^\s*xmodel\s*,\s*"?{name}\b', active):
+                raise ValueError(f"Existing {name} model in the template zone. Use a fresh ZM Mod Level.")
+        zone_source = zone_source.rstrip("\n") + "\n" + "".join(
+            f"xmodel,{name}\n" for name in art_assets.RUNTIME_MODELS
+        )
         gsc = patch_gsc(unpack(originals[GSC]))
         template = stage_map.parse_map(unpack(originals[MAP]), "stock template")
         art, data = project_inputs()
         overrides = markers.read_json(prefabs) if prefabs else {}
         source, inventory, kept = stage_map.compose(art, template, data, root, overrides)
         incoming = art_assets.convert(PROJECT, art)
-        desired = {MAP: repack(source, originals[MAP]), GSC: repack(gsc, originals[GSC])}
+        desired = {
+            MAP: repack(source, originals[MAP]),
+            GSC: repack(gsc, originals[GSC]),
+            ZONE: repack(zone_source, originals[ZONE]),
+        }
         print(f"Preserving stock world defaults and {kept} supplemental setup entities.")
         for role, name in inventory.items():
             print(f"  {role:14} {name}")
         manifest = {
-            "version": 1,
+            "version": 2,
             "files": {
                 name: {"original": _digest(originals[name]), "staged": _digest(desired[name])}
                 for name in TARGETS
@@ -418,20 +554,26 @@ def main(argv=None):
     switch = parser.add_mutually_exclusive_group()
     switch.add_argument("--apply", action="store_true", help="back up and write (default: dry run)")
     switch.add_argument("--dry-run", action="store_true", help="report the plan only (default)")
-    parser.add_argument(
-        "--restore", action="store_true", help="restore the local map and GSC and remove unchanged staged art"
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
+        "--restore", action="store_true", help="restore the map, GSC and zone file and remove unchanged staged art"
+    )
+    action.add_argument(
+        "--new-level", action="store_true", help="create only a fresh zm_neighbors from the installed ZM template"
     )
     parser.add_argument("--prefabs", type=Path, help="local stock prefab path and alignment overrides")
     args = parser.parse_args(argv)
-    if args.check and (args.apply or args.restore or args.prefabs):
-        parser.error("--apply, --restore and --prefabs require --bo3")
-    if args.restore and args.prefabs:
-        parser.error("--restore does not read prefabs")
+    if args.check and (args.apply or args.restore or args.prefabs or args.new_level):
+        parser.error("--apply, --restore, --new-level and --prefabs require --bo3")
+    if (args.restore or args.new_level) and args.prefabs:
+        parser.error("--restore and --new-level do not read prefabs")
     try:
         if args.check:
             art, _ = project_inputs()
             art_assets.convert(PROJECT, art)
             print("Offline source checks only. Native prefabs, compilation and play require Mod Tools.")
+        elif args.new_level:
+            new_level(args.bo3, apply=args.apply)
         else:
             stage(args.bo3, apply=args.apply, restore=args.restore, prefabs=args.prefabs)
     except (OSError, ValueError) as error:

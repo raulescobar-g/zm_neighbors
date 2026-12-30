@@ -44,11 +44,12 @@ def device(label, x, y, height, rect, z=0):
 
 def gameplay():
     home, kitchen, garage = "start_zone", "zone_kitchen", "zone_garage"
-    garden, maya, luis, eddie = "zone_garden", "zone_maya", "zone_luis", "zone_eddie"
+    garden, fer, mau, eddie = "zone_garden", "zone_fer", "zone_mau", "zone_eddie"
     up = STOREY
     return {
         "version": 2,
-        "starts": [place(x, y, 90, 4) for x in (168, 198) for y in (272, 302)],
+        # Keep a full player width away from the reading light's fronds.
+        "starts": [place(x, y, 90, 4) for x in (170, 198) for y in (280, 309)],
         "zones": [
             zone(
                 home,
@@ -83,13 +84,13 @@ def gameplay():
                 ],
             ),
             zone(
-                maya,
+                fer,
                 [(-3, 0, -16, 275.5, 358, 176), (141.5, 358, -16, 275.5, 371.25, 176)],
                 [(47, 46, 270), (173, 115, 180), (157, 218, 90), (25, 274, 0)],
                 (DX, DY, 0),
             ),
             zone(
-                luis,
+                mau,
                 [(0, 0, -16, 270.5, 350, 198)],
                 [(83, 112, 0), (135, 49, 270), (202, 221, 180), (84, 310, 90)],
                 (0, 0, up),
@@ -110,8 +111,8 @@ def gameplay():
             gate(home, kitchen, 750, 154, 335, 269.75, 337.5),
             gate(kitchen, garage, 1000, 269.75, 417, 275.75, 457),
             gate(home, garden, 1000, 139, 52, 181, 58, height=ENTRY_HEAD),
-            gate(garden, maya, 750, 446, -70, 452, -30),
-            gate(garden, luis, 1000, 162, -6, 206, 0, up),
+            gate(garden, fer, 750, 446, -70, 452, -30),
+            gate(garden, mau, 1000, 162, -6, 206, 0, up),
             gate(garden, eddie, 1250, 446, -70, 452, -30, up),
             gate(eddie, garage, 0, 510, 347, 570, 353),
         ],
@@ -124,12 +125,12 @@ def gameplay():
         "wallbuys": [place(121, 224, 180, 52), place(445, 62, 180, 52)],
         "power": place(356, 359, 270),
         "pap": place(561, 445, 180),
-        "box": place(DX + 65, DY + 18, 270, up),
+        "box": place(DX + 225, DY + 17, 270, up),
         "quest": [
             device("Range timer", 133, 412, 62, (152, 396, 186, 431)),
             device("Raul's TV", 129, 178, 69, (148, 159, 180, 197)),
-            device("Maya's radio", DX + 78, DY + 338, 55, (DX + 56, DY + 294, DX + 100, DY + 326)),
-            device("Luis's amp", 178, 327, 45, (156, 280, 201, 317), up),
+            device("Fer's radio", DX + 78, DY + 338, 55, (DX + 56, DY + 294, DX + 100, DY + 326)),
+            device("Mau's amp", 178, 327, 45, (156, 280, 201, 317), up),
             device("Eddie's TV", DX + 127, DY + 238, 63, (DX + 90, DY + 220, DX + 117, DY + 256), up),
         ],
     }

@@ -1,30 +1,44 @@
 # Apartment art
 
-The map keeps the scale, furnishings and daylight of the two Rooms apartments. Raul’s lounge has pale flooring, a timber sofa, a glass table and a reading corner by the patio. Eddie’s has warmer walnut, a chaise, a work desk and a balcony. The other apartments use the same construction and finishes. Maya’s plants and radio equipment and Luis’s instruments help distinguish the units from the shared landing.
+The map keeps the scale, furnishings and daylight of the two Rooms apartments. Raul’s lounge has pale flooring, a timber sofa, a glass table and a reading corner by the patio. Eddie’s has warmer walnut, a chaise, a work desk and a balcony. The other apartments use the same construction and finishes. Fer’s plants and radio equipment and Mau’s instruments help distinguish the units from the shared landing.
 
 ## What is editable
 
 - [Apartment plans](../data/apartments.json) and [architecture](../tools/level.py) describe the measured homes. [Courtyard geometry](../tools/courtyard.py) defines the other pair, the stairs, the gallery and the return flight. Floors are at Z 0 and 192. Interior ceiling heights are 162 and 171 units above the floor.
 - [Model sources](../art/models/) are triangulated Wavefront OBJ files. They include geometry adapted from the project’s own Rooms designs at revision `8f626c0` and pieces made for this map. The prints use original abstract designs. The apartment data and art in this repository are self-contained.
-- [Model catalog](../art/models.json) groups 129 pieces into 77 props. Each group has a plan pivot in inches, a list of model names and a combined triangle count. Select all parts of one prop in a 3D editor and import together at the same origin, Z up. Leave scale at one. [The MTL](../art/neighbors.mtl) provides editor texture references.
-- [Placements and clips](../tools/furnish.py) put 255 model instances into the map. Move a group with `place()` to keep its visible and blocking geometry together. The pivot is on the local floor. OBJ coordinates are already in world units. A quarter turn rotates around Z. The separate clip rectangles use plan inches for their footprint and height. Small fittings, leaves and hanging lights have no individual player clips.
-- [Materials](../art/materials.json) connect named surfaces to [TIFFs](../art/textures/). The catalog supplies diffuse and optional normal maps to APE. Color swatches share one atlas. The normal images have a DirectX-style green channel. Glass uses the installed `glass_clear` brush material and `glass_clear_model` model material.
+- [Model catalog](../art/models.json) groups 147 pieces into 77 props. Each group has a plan pivot in inches, a list of model names and a combined triangle count. Select all parts of one prop in a 3D editor and import together at the same origin, Z up. Leave scale at one. [The MTL](../art/neighbors.mtl) provides editor texture references.
+- [Placements and clips](../tools/furnish.py) put 283 model instances into the map. Move a group with `place()` to keep its visible and blocking geometry together. The pivot is on the local floor. OBJ coordinates are already in world units. A quarter turn rotates around Z. The separate clip rectangles use plan inches for their footprint and height. Small fittings, leaves and hanging lights have no individual player clips.
+- [Materials](../art/materials.json) connect named surfaces to [TIFFs](../art/textures/). Color swatches and the three original wall prints each have a shared atlas. Normal maps use a DirectX-style green channel. The OBJ material `glass_clear_model` is an editor alias. Models, windows and glazed doors use the installed `t7_glass_plain_translucent` material.
+
+For a quick visual check, look for the sleeping Shiba and green throw on Raul’s sofa, the display on the range timer, and the workstation’s blind cords and woven chair at Eddie’s. An upside-down print or neon furniture often points to an inverted texture coordinate. The rigid OBJ converter changes V to 1 − V. The Lab generator supplies coordinates in the target convention already.
 
 After editing, run the [source checks](../README.md#build-the-map). Review the [marker positions](markers.md) when moving a quest device, wall, machine or door. Check the cabinet doors and furniture overhangs as well as the player clips.
+
+## Malik
+
+The [Lab generator](../tools/malik.py) builds the black Labrador from rounded cross sections. The face, ears, paws, tongue and orange collar are separate features. The tag carries a raised M. The script creates a short-haired coat, a tangent-space normal map and a detail atlas from a fixed seed.
+
+The [converter](../tools/art_assets.py) writes 13,904 vertices and 27,496 triangles as a weighted model called `nb_malik`. The brows, cheeks and muzzle form a single surface. Separate corner coordinates let the coat wrap smoothly and keep the collar stitching inside its atlas cell. The model faces negative Y in its bind pose. Its 46 joint names let the [dog actor](../gameplay/malik.gsc) use the animation system in the installed Mod Tools. The generator reads no game geometry, textures or motion data. Inspect the shoulders, paws, jaw, collar and tail in motion after editing the shape or weights.
+
+## House Rules props
+
+The [prop generator](../tools/roll_props.py) revolves two profiles into a striped traffic cone and a felt tennis ball with a paw print. Each has a separate procedurally painted finish. The server [attaches](https://icegrenade.co.uk/gsc?fn=Attach) the cone to a zombie’s head with collision disabled and uses the [stock headshot counter](https://bo3explorer.zeroy.com/__zm__spawner_8gsc_source.html) for the bonus. The ball is a non-solid model with [yaw rotation](https://icegrenade.co.uk/gsc?fn=RotateYaw) and a short bounce. Check collision, visibility and cleanup in a match. The stager precaches these two models and the Lab and lists all three as explicit zone dependencies.
 
 ## Local asset conversion
 
 The [converter](../tools/art_assets.py) accepts a single named object per file, positive one-based `v/vt/vn` indices, triangles, unit normals and a `usemtl` name from the catalog or the local glass material. Keep `o` and the filename stem identical. For a re-export, remove extra groups, smoothing statements and editor-specific records. Update the catalog’s combined triangle count. Split large props into pieces sharing one pivot. The current pieces each have at most 9,800 triangles.
 
-`python tools/stage.py --check` converts in memory. During [installation](INSTALL.md) the same writer prepares rigid XMODEL v7 inputs with a single `tag_origin` bone, clockwise triangle order and per-corner normals and UVs. It wraps each model in a literal LZ4 block and generates the local image, material and XModel entries in one GDT. The TIFF reader checks the dimensions and pixel strips of single-page, little-endian, 8-bit RGB files with uncompressed or Deflate data. Use power-of-two sides between 16 and 4096 pixels.
+`python tools/stage.py --check` converts in memory. During [installation](INSTALL.md) the same writer prepares rigid XMODEL v7 inputs with a single `tag_origin` bone, clockwise triangle order and per-corner normals and UVs. It wraps each model in a literal LZ4 block and generates the local image, material and XModel entries in one GDT. The TIFF reader checks the dimensions and pixel strips of single-page, little-endian, 8-bit RGB files with uncompressed or Deflate data. Mark sheer materials explicitly in the catalog and use straight-alpha RGBA for the curtain, roller shade and chair mesh. Use power-of-two sides between 16 and 4096 pixels.
 
 Format references include the [Blender CoD binary reader](https://github.com/CoDEmanX/blender-cod/blob/master/io_scene_cod/PyCoD/xbin.py), a [public BO3 asset table](https://github.com/janoantelo7/zm_montecalo/blob/main/source_data/zm_montecalo_assets.gdt) and the [Radiant brush conventions](https://github.com/hetri-courses/mcp-radiant). These are references only. The project build uses Python’s standard library.
 
 ## Lighting and native checks
 
-[The exporter](../tools/build.py) uses the daytime sky, neutral color lookup, a sun volume, 35 local lights and 19 box reflection probes. Interior fill lights are warm white, with cooler fill near the windows. There are no scripted changes to night lighting.
+[The exporter](../tools/build.py) uses the daytime sky, neutral color lookup, a sun volume, 59 local lights and 30 box reflection probes. Radiant expects a multiplier such as `4x` for the probe resolution. Of the 39 spotlights, 13 cast shadows. Daylight comes through the windows, with cooler fill near the glass and warm overhead fixtures. The bulbs and appliance displays have emissive surfaces. Their light on the surrounding room comes from separate light entities.
 
-The source includes 793,295 unique model triangles. Counting placed copies gives 1,722,125 before visibility culling, plus the structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
+Large props use `clip_full` brushes for bullets, players and zombies. The rigid models use `BulletCollisionLOD=None` to avoid duplicating every visual triangle in the bullet mesh. Leaves, small details and open spaces outside a prop's clip do not stop bullets. Inspect the clips when changing the shape of cover.
+
+The furniture and landscaping contain 986,294 unique triangles. Counting placed copies gives 2,008,077 before visibility culling, plus the Labs, roll props, structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
 
 ## Finish credits
 

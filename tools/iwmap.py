@@ -9,7 +9,36 @@ from collections.abc import Iterable, Mapping, Sequence
 
 NAMESPACE = uuid.UUID("c1a7a74a-206c-4f9f-a55f-b77366e6aace")
 MATERIAL = re.compile(r"[a-zA-Z0-9_.\-/]+")
-FACE_SUFFIX = "64 64 0 0 0 0 lightmap_gray 16384 16384 0 0 0 0"
+LIGHTMAP = "lightmap_gray 16384 16384 0 0 0 0"
+FACE_SUFFIX = "64 64 0 0 0 0 " + LIGHTMAP
+WINDOW_GLASS = "t7_glass_plain_translucent"
+
+# World units per repeat and rotation in degrees. Real dimensions are scaled
+# to the same 1.5 units per plan inch as the apartments. Project from the
+# world origin so the print continues across adjacent floor and wall brushes.
+PROJECTIONS = {
+    "nb_planks": (87, 87, 90),       # eight 7.25-inch planks running north
+    "nb_parquet": (216, 132, 0),     # sixteen 5.5-inch rows running east
+    "nb_carpet": (25.5, 25.5, 0),
+    "nb_tile": (108, 108, 0),        # staggered 12 by 24 inch porcelain
+    "nb_porcelain": (78, 78, 0),     # four 13-inch tiles on each side
+    "nb_siding": (144, 42, 0),       # four 7-inch laps
+    "nb_siding_cool": (144, 42, 0),
+    "nb_limestone": (144, 72, 0),    # ten courses, 96 by 48 inches
+    "nb_roller": (12, 12, 0),
+    "nb_concrete": (126, 126, 0),
+    "nb_slab": (144, 144, 0),
+    "nb_cream": (69, 69, 0),
+    "nb_shell": (69, 69, 0),
+    "nb_chalk": (90, 90, 0),
+}
+
+
+def face_suffix(material: str) -> str:
+    if material not in PROJECTIONS:
+        return FACE_SUFFIX
+    width, height, angle = PROJECTIONS[material]
+    return f"{width} {height} 0 0 {angle} 0 {LIGHTMAP}"
 
 
 def guid(key: str) -> str:
@@ -56,7 +85,7 @@ def box(
         if not MATERIAL.fullmatch(surface):
             raise ValueError(f"Invalid material: {surface}")
         plane = " ".join(f"( {corners[i]} )" for i in indices)
-        result.append(f" {plane} {surface} {FACE_SUFFIX}")
+        result.append(f" {plane} {surface} {face_suffix(surface)}")
     return "\n".join([*result, "}", ""])
 
 
@@ -107,5 +136,5 @@ def prism(bounds: Sequence[float], material: str, form: str, *, key: str) -> str
     faces.extend((bottom[k - 1], top[k - 1], bottom[k]) for k in range(len(polygon)))
     lines = ["{", f' guid "{guid(key)}"']
     for face in faces:
-        lines.append(" " + " ".join(f"( {p} )" for p in face) + f" {material} {FACE_SUFFIX}")
+        lines.append(" " + " ".join(f"( {p} )" for p in face) + f" {material} {face_suffix(material)}")
     return "\n".join([*lines, "}", ""])

@@ -1,0 +1,6 @@
+mapName "zm_neighbors"
+title "Neighbors"
+description "Survive the group chat. Roll every round. Double trouble every five. Malik gets out every six."
+isZombieMap 1
+maxPlayers 4
+isModMap 0

@@ -3,24 +3,16 @@
   "starts": [
     {
       "origin": [
-        -228.0,
-        -228.0,
+        -225.0,
+        -240.0,
         4
       ],
       "yaw": 90
     },
     {
       "origin": [
-        -228.0,
-        -273.0,
-        4
-      ],
-      "yaw": 90
-    },
-    {
-      "origin": [
-        -183.0,
-        -228.0,
+        -225.0,
+        -283.5,
         4
       ],
       "yaw": 90
@@ -28,7 +20,15 @@
     {
       "origin": [
         -183.0,
-        -273.0,
+        -240.0,
+        4
+      ],
+      "yaw": 90
+    },
+    {
+      "origin": [
+        -183.0,
+        -283.5,
         4
       ],
       "yaw": 90
@@ -264,7 +264,7 @@
       ]
     },
     {
-      "name": "zone_maya",
+      "name": "zone_fer",
       "bounds": [
         [
           193.5,
@@ -319,7 +319,7 @@
       ]
     },
     {
-      "name": "zone_luis",
+      "name": "zone_mau",
       "bounds": [
         [
           -480.0,
@@ -503,7 +503,7 @@
     },
     {
       "from": "zone_garden",
-      "to": "zone_maya",
+      "to": "zone_fer",
       "cost": 750,
       "bounds": [
         189.0,
@@ -524,7 +524,7 @@
     },
     {
       "from": "zone_garden",
-      "to": "zone_luis",
+      "to": "zone_mau",
       "cost": 1000,
       "bounds": [
         -237.0,
@@ -656,8 +656,8 @@
   },
   "box": {
     "origin": [
-      295.5,
-      427.5,
+      535.5,
+      429.0,
       192
     ],
     "yaw": 270
@@ -696,7 +696,7 @@
       ]
     },
     {
-      "label": "Maya's radio",
+      "label": "Fer's radio",
       "origin": [
         315.0,
         -52.5,
@@ -712,7 +712,7 @@
       ]
     },
     {
-      "label": "Luis's amp",
+      "label": "Mau's amp",
       "origin": [
         -213.0,
         -310.5,

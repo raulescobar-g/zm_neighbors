@@ -19,8 +19,8 @@ LINKS = {
     ("start_zone", "zone_kitchen"): "kitchen",
     ("zone_kitchen", "zone_garage"): "garage",
     ("start_zone", "zone_garden"): "garden",
-    ("zone_garden", "zone_maya"): "maya",
-    ("zone_garden", "zone_luis"): "luis",
+    ("zone_garden", "zone_fer"): "fer",
+    ("zone_garden", "zone_mau"): "mau",
     ("zone_garden", "zone_eddie"): "eddie",
     ("zone_eddie", "zone_garage"): "return",
 }
@@ -90,6 +90,18 @@ def _inside(point, bounds):
     return any(all(b[i] <= point[i] <= b[i + 3] for i in range(3)) for b in bounds)
 
 
+def door_sides(door):
+    """Place a use point on each approach, clear of the solid in between."""
+    slab = door["bounds"]
+    axis = min((0, 1), key=lambda i: slab[i + 3] - slab[i])
+    low, high = list(door["trigger"]), list(door["trigger"])
+    low[axis + 3] = slab[axis] - 1
+    high[axis] = slab[axis + 3] + 1
+    if min(side[axis + 3] - side[axis] for side in (low, high)) < 16:
+        raise ValueError(f"Provide a usable approach on both sides of the {door['to']} gate")
+    return low, high
+
+
 def validate(data: dict) -> None:
     _fields(
         data,
@@ -153,8 +165,9 @@ def validate(data: dict) -> None:
         trigger = coordinates(door["trigger"], f"{where}.trigger", 6)
         if not _touches(gate, trigger):
             raise ValueError(f"{where}.trigger does not reach its gate")
+        sides = door_sides(door)
         for name in pair:
-            if not any(_touches(trigger, b) for b in zones[name]):
+            if not any(_touches(side, b) for b in zones[name] for side in sides):
                 raise ValueError(f"{where}.trigger does not reach {name}")
         interactions.append((where, trigger))
 
@@ -164,7 +177,7 @@ def validate(data: dict) -> None:
         expected = {
             "quick_revive": "start_zone",
             "juggernog": "zone_garden",
-            "speed_cola": "zone_maya",
+            "speed_cola": "zone_fer",
             "double_tap": "zone_eddie",
             "wallbuy_1": "start_zone",
             "wallbuy_2": "zone_garden",
@@ -237,6 +250,28 @@ def door_brushes(key, bounds):
         rect = (a, y, bottom, b, v, top) if wide else (x, a, bottom, u, b, top)
         return iwmap.box(rect, material, key=prefix + label)
 
+    if key == "garden":
+        # Raul's full-height patio glass has a 4.5-inch frame and 8-inch
+        # kick. Keep even the lock in the panel so it retracts with the door.
+        rim = min(6.75, width / 5)
+        latch = low + rim
+        kick, header = z + height / 12, h - min(6.75, height / 10)
+        yield panel("hinge", high - rim, high, z, h, "nb_frame")
+        yield panel("kick", latch, high - rim, z, kick, "nb_frame")
+        yield panel("top", latch, high - rim, header, h, "nb_frame")
+        yield panel("window", latch, high - rim, kick, header, iwmap.WINDOW_GLASS)
+        plate = z + height * 0.35
+        length = height * 0.09
+        yield panel("lower", low, latch, z, plate, "nb_frame")
+        yield panel("upper", low, latch, plate + length, h, "nb_frame")
+        yield panel("edge", low, low + rim / 3, plate, plate + length, "nb_frame")
+        for i, material in enumerate(("nb_aluminum", "nb_monitor", "nb_aluminum")):
+            yield panel(
+                f"lock{i}", low + rim / 3, latch,
+                plate + length * i / 3, plate + length * (i + 1) / 3, material,
+            )
+        return
+
     # Keep the jambs, wood panels and glass within the same clearance envelope
     # used by the route tests. Glazing leaves a view through to the next room.
     panels = 3 if key == "kitchen" else 1
@@ -249,7 +284,7 @@ def door_brushes(key, bounds):
         yield panel(f"right{i}", b - rim, b, z, h, "nb_frame")
         yield panel(f"base{i}", a + rim, b - rim, z, waist, "nb_natural")
         yield panel(f"pull{i}", a + rim, b - rim, waist, waist + rim, "nb_gilt")
-        yield panel(f"glass{i}", a + rim, b - rim, waist + rim, rail, "glass_clear")
+        yield panel(f"glass{i}", a + rim, b - rim, waist + rim, rail, iwmap.WINDOW_GLASS)
         yield panel(f"top{i}", a + rim, b - rim, rail, h, "nb_frame")
 
 
@@ -271,6 +306,22 @@ def gameplay_entities(data, factory):
                     **({"script_string": "zclassic_start_room"} if note == "initial_spawn" else {}),
                 },
             )
+
+    # This actor is a factory. The live pack enters through the dog_location
+    # structs selected by the stock zone manager, never at the factory itself.
+    yield iwmap.entity(
+        "neighbors/malik/factory",
+        "actor_spawner_zm_factory_zombie_dog",
+        {
+            **transform(data["zones"][0]["spawns"][0]),
+            "targetname": "nb_malik_factory",
+            "script_noteworthy": "zombie_dog_spawner",
+            "model": "zombie_wolf",
+            "count": "9999",
+            "script_forcespawn": "1",
+            "spawnflags": "3",
+        },
+    )
 
     for zone in data["zones"]:
         name = zone["name"]
@@ -302,6 +353,13 @@ def gameplay_entities(data, factory):
             )
             yield iwmap.entity("neighbors/" + name + "/factory", factory["classname"], fields)
         for i, spawn in enumerate(zone["spawns"]):
+            # Reuse the same clear, tested floor footprints. The stock
+            # round tracker activates just one class of spawn at a time.
+            yield iwmap.entity(
+                f"neighbors/{name}/malik/{i}",
+                "script_struct",
+                {**transform(spawn), "targetname": targets, "script_noteworthy": "dog_location"},
+            )
             yield iwmap.entity(
                 f"neighbors/{name}/riser/{i}",
                 "script_struct",
@@ -341,7 +399,11 @@ def gameplay_entities(data, factory):
                 "script_flag": "nb_open_" + key,
                 "zombie_cost": str(door["cost"]),
             }
-        yield brush_entity(target + "/use", "trigger_use", trigger, door["trigger"], "trigger")
+        # A use trace to the middle of the closed slab can hit the door
+        # itself. Both approaches target one mover and one stock purchase.
+        trigger["cursorhint"] = "HINT_ACTIVATE"
+        for side, use in enumerate(door_sides(door)):
+            yield brush_entity(f"{target}/use/{side}", "trigger_use", trigger, use, "trigger")
 
     for i, device in enumerate(data["quest"], 1):
         name = f"nb_device_{i}"

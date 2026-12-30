@@ -26,6 +26,11 @@ Kd 1 1 1
 map_Kd textures/nb_canvas.tif
 norm textures/nb_linen_n.tif
 
+newmtl nb_carpet
+Kd 1 1 1
+map_Kd textures/nb_carpet.tif
+norm textures/nb_rug_n.tif
+
 newmtl nb_ceramic
 Kd 1 1 1
 map_Kd textures/nb_ceramic.tif
@@ -76,6 +81,7 @@ norm textures/nb_woven_n.tif
 newmtl nb_fern
 Kd 1 1 1
 map_Kd textures/nb_fern.tif
+norm textures/nb_leaf_n.tif
 
 newmtl nb_foliage
 Kd 1 1 1
@@ -88,6 +94,10 @@ map_Kd textures/nb_frame.tif
 newmtl nb_gilt
 Kd 1 1 1
 map_Kd textures/nb_gilt.tif
+
+newmtl nb_glass_edge
+Kd 1 1 1
+map_Kd textures/nb_glass_edge.tif
 
 newmtl nb_granite
 Kd 1 1 1
@@ -115,16 +125,36 @@ norm textures/nb_rug_n.tif
 newmtl nb_leaf
 Kd 1 1 1
 map_Kd textures/nb_leaf.tif
+norm textures/nb_leaf_n.tif
 
 newmtl nb_leather
 Kd 1 1 1
 map_Kd textures/nb_leather.tif
 norm textures/nb_hide_n.tif
 
+newmtl nb_led
+Kd 1 1 1
+map_Kd textures/nb_led.tif
+
+newmtl nb_lens
+Kd 1 1 1
+map_Kd textures/nb_lens.tif
+
+newmtl nb_limestone
+Kd 1 1 1
+map_Kd textures/nb_limestone.tif
+norm textures/nb_limestone_n.tif
+
 newmtl nb_maple
 Kd 1 1 1
 map_Kd textures/nb_maple.tif
 norm textures/nb_grain_n.tif
+
+newmtl nb_mesh
+Kd 1 1 1
+map_Kd textures/nb_mesh.tif
+map_d -imfchan a textures/nb_mesh.tif
+norm textures/nb_mesh_n.tif
 
 newmtl nb_metal
 Kd 1 1 1
@@ -164,6 +194,11 @@ Kd 1 1 1
 map_Kd textures/nb_paper.tif
 norm textures/nb_woven_n.tif
 
+newmtl nb_parquet
+Kd 1 1 1
+map_Kd textures/nb_parquet.tif
+norm textures/nb_parquet_n.tif
+
 newmtl nb_pecan
 Kd 1 1 1
 map_Kd textures/nb_pecan.tif
@@ -177,10 +212,16 @@ norm textures/nb_floor_n.tif
 newmtl nb_porcelain
 Kd 1 1 1
 map_Kd textures/nb_porcelain.tif
+norm textures/nb_porcelain_n.tif
 
 newmtl nb_pottery
 Kd 1 1 1
 map_Kd textures/nb_pottery.tif
+
+newmtl nb_putty
+Kd 1 1 1
+map_Kd textures/nb_putty.tif
+norm textures/nb_wall_n.tif
 
 newmtl nb_quartz
 Kd 1 1 1
@@ -190,6 +231,11 @@ newmtl nb_rail
 Kd 1 1 1
 map_Kd textures/nb_rail.tif
 
+newmtl nb_roller
+Kd 1 1 1
+map_Kd textures/nb_roller.tif
+map_d -imfchan a textures/nb_roller.tif
+
 newmtl nb_rubber
 Kd 1 1 1
 map_Kd textures/nb_rubber.tif
@@ -197,6 +243,7 @@ map_Kd textures/nb_rubber.tif
 newmtl nb_sage
 Kd 1 1 1
 map_Kd textures/nb_sage.tif
+norm textures/nb_leaf_n.tif
 
 newmtl nb_sand
 Kd 1 1 1
@@ -206,9 +253,14 @@ newmtl nb_screen
 Kd 1 1 1
 map_Kd textures/nb_screen.tif
 
+newmtl nb_scroll
+Kd 1 1 1
+map_Kd textures/nb_scroll.tif
+
 newmtl nb_sheer
 Kd 1 1 1
 map_Kd textures/nb_sheer.tif
+map_d -imfchan a textures/nb_sheer.tif
 norm textures/nb_linen_n.tif
 
 newmtl nb_shell
@@ -216,10 +268,24 @@ Kd 1 1 1
 map_Kd textures/nb_shell.tif
 norm textures/nb_wall_n.tif
 
+newmtl nb_shiba
+Kd 1 1 1
+map_Kd textures/nb_shiba.tif
+
 newmtl nb_sidegrain
 Kd 1 1 1
 map_Kd textures/nb_sidegrain.tif
 norm textures/nb_walnut_n.tif
+
+newmtl nb_siding
+Kd 1 1 1
+map_Kd textures/nb_siding.tif
+norm textures/nb_siding_n.tif
+
+newmtl nb_siding_cool
+Kd 1 1 1
+map_Kd textures/nb_siding_cool.tif
+norm textures/nb_siding_n.tif
 
 newmtl nb_slab
 Kd 1 1 1
@@ -252,6 +318,7 @@ norm textures/nb_linen_n.tif
 newmtl nb_tile
 Kd 1 1 1
 map_Kd textures/nb_tile.tif
+norm textures/nb_tile_n.tif
 
 newmtl nb_velvet
 Kd 1 1 1

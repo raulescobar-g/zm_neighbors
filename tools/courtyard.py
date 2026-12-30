@@ -3,98 +3,95 @@
 from __future__ import annotations
 
 if __package__:
-    from .level import CEILING, HEAD, STOREY
+    from .level import CEILING, HEAD, SCALE, STOREY, WallRun, park_door, partition
 else:
-    from level import CEILING, HEAD, STOREY
+    from level import CEILING, HEAD, SCALE, STOREY, WallRun, park_door, partition
 
 # Each segment records endpoints and clear apertures in local plan space.
+# A parked door also records the high-jamb hinge flag and opening direction.
 # The two new apartments share the structural grid with the measured homes.
-MAYA = [
+FER = [
     (0, 0, 275.5, 0, [(178, 243, "window")]),
     (275.5, 0, 275.5, 371.25, [(269, 339, "window")]),
     (141.5, 371.25, 275.5, 371.25, []),
     (141.5, 358, 141.5, 371.25, []),
     (0, 358, 141.5, 358, []),
     (0, 0, 0, 358, [(37, 91, "window"), (113, 153, "gate"), (263, 305, "window")]),
-    (151, 0, 151, 147, [(72, 112, "door")]),
-    (151, 147, 275.5, 147, [(206, 240, "door")]),
+    (151, 0, 151, 147, [(72, 112, "door", False, -1)]),
+    (151, 147, 275.5, 147, [(206, 240, "door", True, 1)]),
     (187, 147, 187, 245, [(188, 222, "door")]),
-    (145, 245, 275.5, 245, [(194, 234, "door")]),
+    (145, 245, 275.5, 245, [(194, 234, "door", False, 1)]),
     (145, 245, 145, 358, [(271, 322, "door")]),
     (0, 245, 145, 245, [(39, 97, "door")]),
 ]
-LUIS = [
+MAU = [
     (0, 0, 270.5, 0, [(18, 77, "window"), (162, 206, "gate")]),
     (270.5, 0, 270.5, 350, [(124, 200, "window")]),
     (0, 350, 270.5, 350, [(33, 84, "window")]),
     (0, 0, 0, 350, [(47, 99, "window")]),
     (106, 0, 106, 241, [(67, 107, "door"), (169, 206, "door")]),
-    (0, 141, 106, 141, [(44, 77, "door")]),
-    (0, 241, 270.5, 241, [(49, 90, "door"), (145, 213, "door")]),
+    (0, 141, 106, 141, [(37, 71, "door", False, -1)]),
+    (0, 241, 270.5, 241, [(34, 74, "door", False, 1), (145, 213, "door")]),
     (112, 241, 112, 350, [(272, 318, "door")]),
 ]
 
 
 def new_home(level, owner):
-    upper = owner == "luis"
+    upper = owner == "mau"
     height = CEILING[owner]
     level.group = owner + "/shell"
     if upper:
-        level.add("wood", 0, 0, -12, 270.5, 350, 0)
+        floors = (
+            ("wood", 0, 0, 270.5, 141),
+            ("tiles", 0, 141, 106, 241),
+            ("wood", 106, 141, 270.5, 241),
+            ("wood", 0, 241, 270.5, 350),
+        )
         level.add("ceiling", 0, 0, height, 270.5, 350, height + 12)
     else:
+        floors = (
+            ("parquet", 0, 0, 151, 147),
+            ("carpet", 151, 0, 275.5, 147),
+            ("parquet", 0, 147, 187, 245),
+            ("porcelain", 187, 147, 275.5, 245),
+            ("parquet", 0, 245, 275.5, 358),
+            ("parquet", 141.5, 358, 275.5, 371.25),
+        )
         for a, b, c, d in [(0, 0, 275.5, 358), (141.5, 358, 275.5, 371.25)]:
-            level.add("teak", a, b, -12, c, d, 0)
             level.add("ceiling", a, b, height, c, d, height + 12)
-    for i, segment in enumerate(LUIS if upper else MAYA):
-        _new_wall(level, owner, height, upper, i, segment)
-
-
-def _new_wall(level, owner, height, upper, i, segment):
-    x, y, u, v, openings = segment
-    level.group = f"{owner}/wall {i}"
-    horizontal = y == v
-    outer = i < (4 if upper else 6)
-    low, high, center = (x, u, y) if horizontal else (y, v, x)
-    if outer:
-        center += -3 if center == 0 else 3
-    half = 3 if outer else 2
-    top = height + 12 if outer else height
-    finish = ("brick" if upper else "outside") if outer else ("plaster" if upper else "blue")
-
-    def strip(material, p, q, bottom, ceiling, pad=0):
-        a, b = center - half - pad, center + half + pad
-        if horizontal:
-            level.add(material, p, a, bottom, q, b, ceiling)
-        else:
-            level.add(material, a, p, bottom, b, q, ceiling)
-
-    def solid(p, q):
-        if q <= p:
-            return
-        strip(finish, p, q, 0, top)
-        strip("trim", p, q, 0, 6, 0.5)
-        strip("trim", p, q, 6, 7, 0.3)
-
-    previous = low - (6 if outer and horizontal else 0)
-    for start, end, kind in openings:
-        solid(previous, start)
-        lintel = 139.5 if kind == "window" else HEAD
-        strip(finish, start, end, lintel + 2, top)
-        strip("trim", start - 1.5, end + 1.5, lintel, lintel + 5, 1)
-        bottom = 42 if kind == "window" else 0
-        lip = 0 if kind == "gate" else 0.25
-        for a, b in ((start - 1.5, start + lip), (end - lip, end + 1.5)):
-            strip("trim", a, b, bottom, lintel, 1)
-        if kind == "window":
-            strip(finish, start, end, 0, bottom)
-            strip("trim", start - 1, end + 1, bottom - 2, bottom, 2)
-            strip("glass", start, end, bottom, lintel, -2.6)
-            m = (start + end) / 2
-            strip("trim", m - 1, m + 1, bottom, lintel, -1.75)
-            strip("trim", start, end, 94, 96, -1.75)
-        previous = end
-    solid(previous, high + (6 if outer and horizontal else 0))
+    for finish, a, b, c, d in floors:
+        level.add(finish, a, b, -12, c, d, 0)
+    for i, (x, y, u, v, openings) in enumerate(MAU if upper else FER):
+        level.group = f"{owner}/wall {i}"
+        horizontal = y == v
+        outer = i < (4 if upper else 6)
+        low, high, center = (x, u, y) if horizontal else (y, v, x)
+        room = 0
+        if outer:
+            # Fer's nursery returns at the west edge of the short rear bay.
+            room = 1 if center == 0 or (not upper and i == 3) else -1
+            center -= 3 * room
+            if horizontal:
+                low -= 6
+                high += 6
+        run = WallRun(level, horizontal, center)
+        cuts = []
+        for start, end, kind, *swing in openings:
+            if kind == "window":
+                sill, top = (28, 94) if upper else (23, 93)
+            else:
+                sill, top = 0, HEAD / SCALE
+            cuts.append((start, end, kind, sill, top))
+            if swing:
+                park_door(run, start, end, *swing, west=upper)
+        partition(run, owner, low, high, cuts, height, half=3 if outer else 2, room=room)
+    if not upper:
+        # Cover the ends of the radio-room partition on both sides and the
+        # outside corner behind the shelves.
+        level.group = "fer/inside returns"
+        for y in (241.5, 247, 356.5):
+            level.add("blue", 0, y, 0, 1.5, y + 1.5, height)
+        level.add("trim", -9, 351, 0, -6.5, 364, height + 12)
 
 
 def rail(level, x, y, u, v, z):
@@ -133,8 +130,10 @@ def stairs(level):
         level.add("cement", x, -165, 0, x + 6, -101, top - 2)
         level.add("nosing", x, -165, top - 2, x + lip, -101, top)
         level.add("tread", x + lip, -165, top - 2, x + 6, -101, top)
-    # The solid stair cheek stops players getting caught under the flight.
-    level.add("brick", 224, -101, 0, 344, -97, STOREY - 12)
+        level.add("limestone", x, -101, 0, x + 6, -97, min(top, STOREY - 13))
+    # Keep the opening above the sloping rail clear for daylight from the
+    # garden. A continuous clip stops shortcuts across the side of the stair.
+    level.add("clip", 224, -101, 0, 344, -97, STOREY - 12)
     level.add("cement", 344, -165, STOREY - 12, 446, -101, STOREY)
     level.add("tread", 124.25, -101, STOREY - 12, 446, -6, STOREY)
     level.add("cement", 124.25, -6, STOREY - 12, 270.5, 0, STOREY)
@@ -148,8 +147,10 @@ def stairs(level):
     level.group = "return/fire escape"
     # The balcony projects over the radio room. A continuous clip follows
     # each side of the flight below the sloping handrail model.
-    rail(level, 487, 173, 510, 173, STOREY)
-    rail(level, 570, 173, 593.5, 173, STOREY)
+    # End the short balcony rails at the outside face of the siding so
+    # their handrails cannot show through the bedroom wall.
+    rail(level, 493.5, 173, 510, 173, STOREY)
+    rail(level, 570, 173, 587, 173, STOREY)
     level.add("tread", 510, 175, STOREY - 12, 570, 189, STOREY)
     level.add("tread", 510, 309, -12, 570, 353, 0)
     rail(level, 510, 175, 510, 189, STOREY)
@@ -201,13 +202,17 @@ def outdoors(level):
     level.add("brick", 316, 12, 0, 397, 115, 32)
     level.add("cement", 314, 10, 32, 399, 117, 36)
     level.add("beams", 319, 15, 36, 394, 112, 37)
-    # The tree pots sit on the planter. Their foliage has no player collision.
+    # Only the tree trunks in the raised bed block player movement.
     for x, y in ((340, 36), (371, 68), (343, 93)):
         level.add("clip", x - 6, y - 6, 37, x + 6, y + 6, 135)
     for x, y in ((343, -17), (343, -89), (130, -18)):
         level.add("cement", x - 3, y - 3, 0, x + 3, y + 3, STOREY - 12)
         level.add("steel", x - 4, y - 4, 0, x + 4, y + 4, 16)
         level.add("rust", x - 4, y - 4, 83, x + 4, y + 4, 90)
+    # The narrow border sits against the stair, in view from the lounge.
+    level.add("limestone", 232, -97, 0, 337, -77, 16)
+    level.add("cement", 231.5, -97, 16, 337.5, -76.5, 18.75)
+    level.add("beams", 233.5, -95.5, 18.75, 335.5, -78.5, 19)
     stairs(level)
     level.group = "court/background"
     level.add("slab", 276.5, 191, -61, 776, 347, -49)
@@ -224,12 +229,13 @@ def outdoors(level):
     # Leave a clear strip down the middle for the fire escape.
     for left, right in ((360, 509), (571, 734)):
         level.add("lawn", left, 201, -96, right, 345, -47)
+    _rear_wing(level)
+    level.group = "court/background"
     for x, y, u, v in [
         (-145, -574, 122, -531),
         (223, -633, 676, -587),
         (811, -292, 868, 655),
         (-256, -140, -195, 301),
-        (52, 655, 868, 724),
     ]:
         level.add("brick", x, y, -85, u, v, 259)
         level.add("cement", x - 1, y - 1, 259, u + 1, v + 1, 267)
@@ -237,12 +243,9 @@ def outdoors(level):
         for floor in (0, 155):
             for j in range(16, round((u - x if along_x else v - y) - 46), 81):
                 if along_x:
-                    t, side = (y, -1) if y > 495 else (v, 1)
-                    level.add("trim", x + j, t - 1, floor, x + j + 43, t + 1, floor + 74)
-                    level.add(
-                        "pane", x + j + 2, t + side - 1, floor + 3, x + j + 41, t + side + 1, floor + 71
-                    )
-                    level.add("trim", x + j + 21, t - 3, floor, x + j + 22, t + 3, floor + 74)
+                    level.add("trim", x + j, v - 1, floor, x + j + 43, v + 1, floor + 74)
+                    level.add("pane", x + j + 2, v, floor + 3, x + j + 41, v + 2, floor + 71)
+                    level.add("trim", x + j + 21, v - 3, floor, x + j + 22, v + 3, floor + 74)
                 else:
                     t, side = (x, -1) if x > 640 else (u, 1)
                     level.add("trim", t - 1, y + j, floor, t + 1, y + j + 43, floor + 74)
@@ -250,6 +253,33 @@ def outdoors(level):
                         "pane", t + side - 1, y + j + 2, floor + 3, t + side + 1, y + j + 41, floor + 71
                     )
                     level.add("trim", t - 3, y + j + 21, floor, t + 3, y + j + 22, floor + 74)
+
+
+def _rear_wing(level):
+    """The two-storey return seen over the garage from Eddie's balcony."""
+    level.group = "court/rear wing"
+    wall = WallRun(level, True, 655, -1)
+    wall.panel("limestone", 52, 868, -58, 120, -69, 0)
+    wall.panel("siding_cool", 52, 868, 120, 248, -69, 0)
+    wall.panel("steel", 49, 871, 248, 253, -72, 5)
+    for z in (117, 242):
+        wall.panel("trim", 51, 869, z, z + 6, 0, 3)
+    for i in range(7):
+        x = 52 + 136 * i
+        wall.panel("trim", x - 2, x + 2, -52, 242, 0, 1.5)
+        if i == 6:
+            break
+        x += 68
+        for storey, h in enumerate((53, 181)):
+            wall.panel("trim", x - 39, x + 39, h - 37, h + 37, 0, 2)
+            wall.panel("pane", x - 36, x + 36, h - 34, h + 34, 2, 2.5)
+            wall.panel("trim", x - 40, x + 40, h - 37, h - 35, 2, 4.5)
+            wall.panel("steel", x - 36, x + 36, h - 1, h + 1, 2.5, 3)
+            wall.panel("steel", x - 1.5, x + 1.5, h - 34, h + 34, 2.5, 3.25)
+            # Vary the dropped blinds across the windows facing the balcony.
+            for j in range((0, 5, 11)[(i + storey) % 3]):
+                top = h + 32 - 3 * j
+                wall.panel("putty", x - 35, x + 35, top - 1.5, top, 3.25, 3.75)
 
 
 def roofs(level):
@@ -269,10 +299,23 @@ def roofs(level):
     level.group = "court/floor bands"
     for x, y, u, v in ((-6, -6, 276.5, 356), (446, -189, 733.5, 181), (587.5, 181, 733.5, 194.25)):
         level.add("cement", x, y, 174, u, v, STOREY - 12)
-    # The overhang above the original patio doubles as the upper entrance.
-    for x in (135, 260):
-        level.add("steel", x - 2, -3, 0, x + 2, 2, 174)
-        level.add("rust", x - 3, -4, 0, x + 3, 3, 18)
+    # The entrance gallery shelters the patio. Return the stone piers to
+    # its outer corners, clear of the planters and terrace furniture.
+    for x in (126, 274.5):
+        level.add("limestone", x - 4.5, -11, 0, x + 4.5, -2, 167)
+        level.add("trim", x - 5.25, -11.75, 167, x + 5.25, -1.25, 174)
+    # Stacked entrance surrounds on the opposite wing. The lower front door
+    # is under the gallery, while the upper one gets its own shallow canopy.
+    level.group = "court/porches"
+    for y in (-101, -5):
+        for base, cap in ((0, STOREY - 13), (STOREY, 349)):
+            level.add("limestone", 440, y, base, 445.5, y + 9, cap)
+            level.add("trim", 439, y - 0.5, cap - 6, 446, y + 9.5, cap)
+    level.add("trim", 405, -103, 349, 446, 6, 357)
+    level.add("steel", 404, -104, 357, 446, 7, 359.5)
+    level.add("steel", 420, -54, 347.5, 428, -46, 349, "round_z")
+    level.add("lit", 421, -53, 347, 427, -47, 347.5, "round_z")
+    level.group = "court/floor bands"
     for x, y, u, v in ((-7, -7, 277.5, 357), (445, -190, 734.5, 182)):
         for t in (x, u - 1):
             level.add("steel", t, y, 173, t + 1, v, 185)
@@ -292,7 +335,7 @@ def roofs(level):
             end = 589 if v == 109 and t > y else u
             level.add("brick", x + 3, t, 379, end - 3, t + 3, 396)
             level.add("steel", x + 3, t - 0.5, 396, end - 3, t + 3.5, 399)
-    # Roofs over the two single-storey runs beyond Luis's apartment.
+    # Roofs over the two single-storey runs beyond Mau's apartment.
     level.add("slab", -6, 356, 174, 125, 389, 179)
     level.add("slab", 125, 356, 174, 591, 496, 179)
     level.add("slab", 276.5, 347, 174, 591, 356, 179)

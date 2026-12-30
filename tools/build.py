@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
@@ -45,80 +47,162 @@ def sky_seal(scene):
         scene.raw("sky", box)
 
 
-def light_home(scene, name):
-    """Daylight at the windows, soft white bounce in the interior rooms."""
-    warm = (1, 0.906, 0.784)
-    white = (1, 0.968, 0.921)
-    sky = (0.865, 0.93, 1)
-    lights = {
-        "raul": [
-            (57, 24, sky),
-            (99, 162, white),
-            (45, 246, white),
-            (59, 333, warm),
-            (205, 78, sky),
-            (205, 234, white),
-            (105, 281, white),
-            (178, 390, warm),
-            (245, 421, white),
-            (314, 408, warm),
-            (432, 417, white),
-            (540, 433, white),
-        ],
-        "maya": [
-            (66, 61, white),
-            (181, 40, sky),
-            (240, 189, white),
-            (84, 204, warm),
-            (26, 286, sky),
-            (204, 295, white),
-        ],
-        "luis": [
-            (36, 64, sky),
-            (52, 197, white),
-            (195, 86, warm),
-            (241, 170, sky),
-            (77, 275, sky),
-            (168, 273, white),
-        ],
-        "eddie": [
-            (81, 60, warm),
-            (69, 156, white),
-            (74, 257, sky),
-            (236, 66, white),
-            (215, 172, white),
-            (197, 328, sky),
-            (93, 323, sky),
-        ],
-    }
-    probes = {
-        "raul": [
-            (96, 91, (0, 0, 124, 188)),
-            (99, 251, (0, 188, 124, 383)),
-            (173, 210, (124, 58, 270, 337)),
-            (174, 376, (124, 337, 272, 490)),
-            (336, 402, (273, 353, 585, 490)),
-        ],
-        "maya": [(124, 118, (0, 0, 151, 245)), (174, 103, (151, 0, 275, 245)), (83, 282, (0, 245, 275, 358))],
-        "luis": [(79, 93, (0, 0, 106, 241)), (190, 100, (106, 0, 270, 241)), (145, 298, (0, 241, 270, 350))],
-        "eddie": [
-            (62, 50, (0, 0, 149, 105)),
-            (87, 161, (0, 105, 187, 290)),
-            (235, 127, (188, 0, 275, 203)),
-            (180, 227, (139, 203, 275, 371)),
-        ],
-    }
-    scene.group = name + "/lighting"
+# Projected light from clear sky, direct sun and the warm-white fittings.
+# Keep the local plan's Y pointing south and the height in game units.
+SKYLIGHT = (0.87, 0.94, 1)
+SUNLIGHT = (1, 0.936, 0.835)
+PENDANT = (1, 0.904, 0.788)
+WHITE = (1, 0.97, 0.93)
+
+
+@dataclass(frozen=True)
+class Spot(level.Light):
+    angles: tuple
+    cone: int
+    shadow: bool
+    cut_on: int
+
+
+def _spot(scene, source, color, stops, radius=236, cone=110, *, target=None, shadow=False, cut_on=8):
+    """Aim a Radiant spotlight down its local -Z axis at a plan-space mark."""
+    x, y, z = source
+    dx, dy, dz = scene.offset
+    origin = (*level.xy(x + dx, y + dy), z + dz)
+    angles = (0, 0, 0)
+    if target:
+        u, v, h = target
+        east, north = (u - x) * level.SCALE, (y - v) * level.SCALE
+        pitch = math.atan2(math.hypot(east, north), z - h)
+        yaw = math.atan2(-north, -east)
+        angles = (math.degrees(pitch), math.degrees(yaw), 0)
+    scene.lights.append(Spot(origin, color, radius, stops, angles, cone, shadow, cut_on))
+
+
+def _sun(scene, source, target, stops, radius, cone, cut_on):
+    """A beam outside a window, clipped near the source and shadowed by the sash."""
+    _spot(scene, source, SUNLIGHT, stops, radius, cone, target=target, shadow=True, cut_on=cut_on)
+
+
+def _raul_lights(scene):
+    # Shallow morning sunlight enters beneath the upper gallery. The sky
+    # fill inside the glass still reaches the sofa behind the mullions.
+    _sun(scene, (161, -72, 143), (245, 186, 24), 16.6, 572, 39, 96)
+    _sun(scene, (20, -80, 133), (70, 72, 44), 15.3, 382, 52, 58)
+    scene.light(211, 73, 105, SKYLIGHT, 301, 8.1)
+    scene.light(56, 14, 105, SKYLIGHT, 214, 7.7)
+
+    # Paper globe over the bed, table lamp and desk-side shade. A warm,
+    # short-radius omni keeps the shade itself bright on both sides.
+    scene.light(45, 59, 122, PENDANT, 173, 7.8)
+    scene.light(259.5, 125.5, 47, PENDANT, 110, 5.9)
+    scene.light(257, 237, 76, PENDANT, 125, 6.4)
+    scene.light(200, 200, 124, WHITE, 259, 7.2)
+    scene.light(208, 290, 125, WHITE, 195, 7.4)
+
+    # Lit recessed cans share their positions with the ceiling trim. Use
+    # fewer sources than housings in the long hall and the garage.
+    for room in ("bedentry", "wic", "bath", "laundry", "hall", "kitchen", "garage"):
+        power = {"garage": 12.3, "kitchen": 12, "bath": 11.5}.get(room, 11.7)
+        for index, (x, y) in enumerate(level.RECESSED[room]):
+            if (room == "garage" and index not in (0, 3, 4, 7, 8)) or (room == "hall" and index == 1):
+                continue
+            shadow = room == "kitchen" and index in (0, 3)
+            _spot(scene, (x, y, level.CEILING["raul"] - 3), WHITE, power, shadow=shadow)
+
+    # Linear pendant over the island and under-cabinet task lights
+    # angled toward the backsplash.
+    _spot(scene, (213, 376, 97), WHITE, 10.3, 133, 118, shadow=True)
+    for y in (363, 408, 448):
+        _spot(scene, (145, y, 77), PENDANT, 8.5, 71, 115, target=(137, y, 54), cut_on=3)
+
+
+def _eddie_lights(scene):
+    # Eddie faces the opposite direction. The steeper sun comes through
+    # the open balcony door and the bedroom's south window.
+    _sun(scene, (58, 356, 155), (113, 236, 20), 15.2, 355, 45, 52)
+    _sun(scene, (171, 438, 166.5), (227, 312, 32), 15.2, 361, 41, 52)
+    scene.light(79, 278, 105, SKYLIGHT, 256, 7.9)
+    scene.light(208, 351, 104, SKYLIGHT, 219, 7.7)
+    for x, y in ((70, 197), (208, 290)):
+        _spot(scene, (x, y, 130), WHITE, 12.2, 249, 127, shadow=True)
+    for x, y in level.FLUSH_MOUNTS:
+        _spot(scene, (x, y, level.CEILING["eddie"] - 7), WHITE, 12.3, 239, 125)
+    # The adjustable kitchen track lights the sink, stove and breakfast bar.
+    for x, u, v, shadow in ((36, 32, 14, False), (66.5, 70, 90, True), (112.25, 102, 19, False)):
+        _spot(scene, (x, 52, 160), PENDANT, 12.1, 208, 76, target=(u, v, 54), shadow=shadow)
+
+
+def _neighbors_lights(scene, name):
     ceiling = level.CEILING[name]
-    for x, y, color in lights[name]:
-        if color == sky:
-            scene.light(x, y, 105, color, 320, 5.2)
-            continue
+    if name == "fer":
+        windows = [(181, 40), (26, 286)]
+        fixtures = [(66, 61, True), (240, 189, False), (204, 295, False)]
+        globe = (65, 200)
+    else:
+        windows = [(36, 64), (241, 170), (77, 275)]
+        fixtures = [(52, 197, False), (195, 86, True), (168, 273, False)]
+        globe = (54, 61)
+        _spot(scene, (191, 170, 130), WHITE, 12, 249, 127, shadow=True)
+    for x, y in windows:
+        scene.light(x, y, 105, SKYLIGHT, 253, 7.7)
+    scene.light(*globe, 122, PENDANT, 190, 7.8)
+    for x, y, shadow in fixtures:
         scene.add("trim", x - 3, y - 3, ceiling - 1, x + 3, y + 3, ceiling, "round_z")
-        scene.add("luminous", x - 2, y - 2, ceiling - 1.5, x + 2, y + 2, ceiling - 1, "round_z")
-        scene.light(x, y, ceiling - 24, color, 290, 5)
-    for x, y, footprint in probes[name]:
-        scene.probe(x, y, 65, footprint, ceiling)
+        scene.add("lit", x - 2, y - 2, ceiling - 1.5, x + 2, y + 2, ceiling - 1, "round_z")
+        _spot(scene, (x, y, ceiling - 4), WHITE, 12.5, shadow=shadow)
+
+
+# Probe centers are at seated or standing eye height, above the furniture.
+# The box sides follow the walls or meet in open plan space. A single probe
+# for the entire living room would reflect the patio in the office monitors.
+PROBES = {
+    "raul": [
+        (69, 78, 80, (0, 0, 124, 123)),
+        (99, 162, 79, (0, 123, 124, 188)),
+        (49, 235, 84, (0, 188, 78, 300)),
+        (48, 332, 85, (0, 300, 78, 383)),
+        (101, 251, 81, (78, 188, 124, 383)),
+        (190, 27, 81, (124, 0, 271, 58)),
+        (219, 108, 72, (124, 58, 271, 137)),
+        (201, 174, 81, (124, 137, 271, 241)),
+        (184, 266, 84, (124, 241, 271, 337)),
+        (174, 385, 87, (124, 337, 273, 490)),
+        (366, 406, 90, (273, 353, 585, 490)),
+    ],
+    "eddie": [
+        (78, 61, 69, (0, 0, 149, 105)),
+        (67, 147, 74, (0, 105, 149, 157)),
+        (82, 201, 80, (0, 157, 139, 237)),
+        (84, 253, 72, (0, 237, 139, 290)),
+        (96, 326, 83, (35, 290, 141, 358)),
+        (217, 26, 83, (149, 0, 276, 46)),
+        (218, 164, 78, (188, 46, 276, 203)),
+        (181, 248, 83, (139, 203, 276, 283)),
+        (223, 318, 72, (141, 283, 276, 371)),
+    ],
+    "fer": [
+        (124, 118, 75, (0, 0, 151, 245)),
+        (174, 103, 75, (151, 0, 275, 245)),
+        (83, 282, 75, (0, 245, 275, 358)),
+    ],
+    "mau": [
+        (79, 93, 75, (0, 0, 106, 241)),
+        (190, 100, 75, (106, 0, 270, 241)),
+        (145, 298, 75, (0, 241, 270, 350)),
+    ],
+}
+
+
+def light_home(scene, name):
+    scene.group = name + "/lighting"
+    if name == "raul":
+        _raul_lights(scene)
+    elif name == "eddie":
+        _eddie_lights(scene)
+    else:
+        _neighbors_lights(scene, name)
+    for x, y, z, footprint in PROBES[name]:
+        scene.probe(x, y, z, footprint, level.CEILING[name])
 
 
 def _unit_number(scene, x, y, z, code, west):
@@ -170,8 +254,8 @@ def build_level():
     scene = level.Level()
     for name, location in [
         ("raul", (0, 0, 0)),
-        ("maya", (level.DX, level.DY, 0)),
-        ("luis", (0, 0, level.STOREY)),
+        ("fer", (level.DX, level.DY, 0)),
+        ("mau", (0, 0, level.STOREY)),
         ("eddie", (level.DX, level.DY, level.STOREY)),
     ]:
         with scene.at(*location):
@@ -187,6 +271,40 @@ def build_level():
     wayfinding(scene)
     sky_seal(scene)
     return scene
+
+
+def _light_fields(light):
+    spot = isinstance(light, Spot)
+    shadow = spot and light.shadow
+    fields = {
+        "origin": iwmap.vector(light.pos),
+        "PRIMARY_TYPE": "PRIMARY_SPOT" if spot else "PRIMARY_OMNI",
+        # Spot = 4, omni = 2, disable shadow map = 16, enable falloff = 64.
+        "spawnflags": str((4 if spot else 2) | (0 if shadow else 16) | 64),
+        "_color": iwmap.vector(light.rgb),
+        "radius": iwmap.num(light.radius),
+        "stops": iwmap.num(light.stops),
+        "ENABLE_FALLOFF": "1",
+        "falloffdistance": "12",
+        "PRIMARY_NOSHADOWMAP": "0" if shadow else "1",
+        "bulbRadius": "0.01",
+        "penumbraRadius": "1.5" if spot else "3",
+        "def": "white_light",
+        "bake_intensity_scale": "1",
+        "lightingstate1": "1",
+        "lightingstate2": "1",
+        "lightingstate3": "1",
+        "lightingstate4": "1",
+    }
+    if spot:
+        fields.update(
+            angles=iwmap.vector(light.angles),
+            fov_outer=str(light.cone),
+            cut_on=str(light.cut_on),
+        )
+    if shadow:
+        fields.update(shadowUpdate="Never", shadowmapScale="1")
+    return fields
 
 
 def serialize(scene):
@@ -237,27 +355,7 @@ def serialize(scene):
         )
     for light in scene.lights:
         pos = iwmap.vector(light.pos)
-        bodies.append(
-            iwmap.entity(
-                "neighbors/light/" + pos,
-                "light",
-                {
-                    "origin": pos,
-                    "PRIMARY_TYPE": "PRIMARY_OMNI",
-                    "spawnflags": "82",
-                    "_color": iwmap.vector(light.rgb),
-                    "radius": iwmap.num(light.radius),
-                    "stops": iwmap.num(light.stops),
-                    "ENABLE_FALLOFF": "1",
-                    "PRIMARY_NOSHADOWMAP": "1",
-                    "bake_intensity_scale": "1",
-                    "lightingstate1": "1",
-                    "lightingstate2": "1",
-                    "lightingstate3": "1",
-                    "lightingstate4": "1",
-                },
-            )
-        )
+        bodies.append(iwmap.entity("neighbors/light/" + pos, "light", _light_fields(light)))
     for origin, bounds in scene.probes:
         pos = iwmap.vector(origin)
         sizes = [[abs(origin[i] - bounds[j + i]) for i in range(3)] for j in (0, 3)]
@@ -270,7 +368,8 @@ def serialize(scene):
                 {
                     "origin": pos,
                     "box": "1",
-                    "resolution": "128",
+                    # Radiant reads a multiplier here, never a pixel count.
+                    "resolution": "4x",
                     "in_play_space": "1",
                     "size_min": iwmap.vector(sizes[0]),
                     "size_max": iwmap.vector(sizes[1]),

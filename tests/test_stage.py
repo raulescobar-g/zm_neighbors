@@ -132,7 +132,8 @@ class Staging(unittest.TestCase):
         silent.__enter__()
         self.addCleanup(silent.__exit__, None, None, None)
         write(self.project, "data/gameplay.json", (ROOT / "data/gameplay.json").read_bytes())
-        write(self.project, "gameplay/circuit.gsc", (ROOT / "gameplay/circuit.gsc").read_bytes())
+        for file in (ROOT / "gameplay").glob("*.gsc"):
+            write(self.project, f"gameplay/{file.name}", file.read_bytes())
         write(
             self.project,
             stage.MAP,
@@ -172,6 +173,68 @@ class Staging(unittest.TestCase):
         self.assertEqual(self.before, file_tree(self.root))
         self.assertEqual(stage.main(["--check"]), 0)
 
+    def empty_tools(self):
+        root = self.root.parent / "Tools 455130"
+        contents = {
+            ".map": dummy_template(),
+            ".gsc": dummy_server(),
+            ".csc": "function main() { test_template(); }",
+            ".zone": "scriptparsetree,scripts/zm/template.gsc\nscriptparsetree,scripts/zm/template.csc\n",
+            ".szc": "sound=template\n",
+            ".png": b"\x89PNG\r\n\x1a\nbinary template \xff",
+        }
+        for name in stage.TEMPLATE_FILES:
+            write(root, stage.TEMPLATE + "/" + name, contents[Path(name).suffix])
+        return root
+
+    def test_local_new_level_is_separate_and_never_overwrites(self):
+        root = self.empty_tools()
+        original = file_tree(root)
+        args = ["--bo3", str(root), "--new-level"]
+        self.assertEqual(stage.main(args), 0)
+        self.assertEqual(original, file_tree(root))
+        self.assertEqual(stage.main([*args, "--apply"]), 0)
+        fresh = file_tree(root)
+        added = {p for p in fresh.keys() - original.keys() if fresh[p] is not None}
+        self.assertEqual(added, {n.replace("template", "zm_neighbors") for n in stage.TEMPLATE_FILES})
+        self.assertTrue(all(fresh[n] == before for n, before in original.items()))
+        self.assertIn(b"test_zm_neighbors()", fresh[stage.CSC])
+        self.assertIn(b"zm_neighbors.gsc", fresh[stage.ZONE])
+        self.assertEqual(fresh[stage.GSC], dummy_server())
+        self.assertNotIn(b"neighbors_roulette", fresh[stage.GSC])
+        for name in added:
+            if name.endswith(".png"):
+                self.assertEqual(fresh[name], original[stage.TEMPLATE + "/" + name.replace("zm_neighbors", "template")])
+        new_map = stage.unpack(fresh[stage.MAP])
+        self.assertNotEqual(maps._GUID.findall(new_map), maps._GUID.findall(dummy_template()))
+        maps._unique_ids(new_map)
+        self.assertEqual(maps._template_factory(maps.parse_map(new_map))["model"], "local_actor")
+        with self.assertRaisesRegex(ValueError, "Refusing to replace"):
+            stage.new_level(root, apply=True)
+        self.assertEqual(file_tree(root), fresh)
+        with self.assertRaisesRegex(ValueError, "Refusing to replace"):
+            stage.new_level(self.root, apply=True)
+
+    def test_bad_template_and_failed_new_level_leave_no_partial_project(self):
+        root = self.empty_tools()
+        extra = write(root, stage.TEMPLATE + "/extra.dat", b"unexpected")
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            stage.new_level(root, apply=True)
+        extra.unlink()
+        original = file_tree(root)
+        change = stage._change
+
+        def fail_client(target, name, before, after):
+            if name == stage.CSC and after is not None:
+                raise OSError("locked client")
+            return change(target, name, before, after)
+
+        with patch.object(stage, "_change", side_effect=fail_client), self.assertRaisesRegex(OSError, "locked"):
+            stage.new_level(root, apply=True)
+        self.assertEqual(original, file_tree(root))
+        stage.new_level(root, apply=True)
+        self.assertEqual((root / stage.GSC).read_bytes(), dummy_server())
+
     def test_protect_synthetic_template_and_stock_support(self):
         stage.stage(self.root, apply=True)
         source = (self.root / stage.MAP).read_text()
@@ -197,12 +260,18 @@ class Staging(unittest.TestCase):
         self.assertEqual(source.count('"classname" "misc_prefab"'), 9)
         self.assertEqual(source.count('"targetname" "initial_spawn_points"'), 4)
         self.assertEqual(source.count('"targetname" "player_respawn_point"'), 4)
-        self.assertEqual(source.count('"targetname" "zombie_door"'), 6)
+        self.assertEqual(source.count('"targetname" "zombie_door"'), 12)
         self.assertEqual(source.count('"classname" "script_brushmodel"'), 7)
-        self.assertEqual(source.count('"classname" "trigger_use"'), 12)
+        self.assertEqual(source.count('"classname" "trigger_use"'), 19)
         self.assertNotIn('"zombie_cost" "0"', source)
-        self.assertIn('"targetname" "nb_return_hint"', source)
+        self.assertEqual(source.count('"targetname" "nb_return_hint"'), 2)
         self.assertNotIn('"target" "nb_return"', source)
+        for key in set(markers.LINKS.values()) - {"return"}:
+            faces = [e.fields for e in compiled.entities if e.fields.get("target") == "nb_" + key]
+            self.assertEqual(len(faces), 2)
+            self.assertEqual(faces[0], faces[1])
+            self.assertEqual(faces[0]["script_flag"], "nb_open_" + key)
+            self.assertEqual(faces[0]["cursorhint"], "HINT_ACTIVATE")
         self.assertNotIn("treasure_chest_use", source)  # in the referenced local prefab
         for name in markers.ZONES:
             target = name + "_spawners"
@@ -233,7 +302,8 @@ class Staging(unittest.TestCase):
         script = stage.unpack(blob)
         start, end = stage._function(stage._mask(script), "main")
         main = script[start:end]
-        self.assertLess(main.index("dog_rounds_allowed = false"), main.index("zm_usermap"))
+        self.assertLess(main.index("dog_rounds_allowed = true"), main.index("zm_usermap"))
+        self.assertLess(main.index("level.dog_setup_func = &neighbors_malik"), main.index("zm_usermap"))
         self.assertLess(main.index("manage_zones"), main.index("thread neighbors_circuit"))
         self.assertIn("test_after();", main)
         self.assertIn("function unrelated()", script)
@@ -242,6 +312,18 @@ class Staging(unittest.TestCase):
         self.assertEqual(script[a:b].count("add_adjacent_zone"), 7)
         self.assertEqual(script.count("thread neighbors_circuit()"), 1)
         self.assertEqual(script.count("function neighbors_circuit()"), 1)
+        self.assertIn('GetEntArray( "nb_return_hint", "targetname" )', script)
+        for key in set(markers.LINKS.values()) - {"return"}:
+            self.assertIn(f'names["nb_open_{key}"]', script)
+        self.assertIn('door.zombie_cost', script)
+        self.assertEqual(script.count("thread neighbors_roulette()"), 1)
+        self.assertEqual(script.count("function neighbors_malik()"), 1)
+        zone = (self.root / stage.ZONE).read_text()
+        for name in art_assets.RUNTIME_MODELS:
+            self.assertEqual(script.count(f'#precache( "model", "{name}" );'), 1)
+            self.assertEqual(zone.splitlines().count("xmodel," + name), 1)
+        for module in (r"zm\_zm_score", r"zm\_zm_powerups", r"shared\clientfield_shared"):
+            self.assertEqual(script.count("#using scripts\\" + module + ";"), 1)
         ordered = [
             "shutter DisconnectPaths()",
             'flag::wait_till( "power_on" )',
@@ -278,9 +360,13 @@ class Staging(unittest.TestCase):
         self.assertNotIn("night_", text)
         gdt = (self.root / art_assets.GDT).read_text()
         models = {e.fields["model"] for e in doc.entities if e.kind == "misc_model"}
-        self.assertEqual(models, {p.stem for p in (self.root / art_assets.MODELS).glob("*.XMODEL_BIN")})
+        all_models = {p.stem for p in (self.root / art_assets.MODELS).glob("*.XMODEL_BIN")}
+        self.assertEqual(models | set(art_assets.RUNTIME_MODELS), all_models)
+        self.assertTrue(models.isdisjoint(art_assets.RUNTIME_MODELS))
+        self.assertEqual(gdt.count('"type" "animated"'), 1)
+        self.assertIn('"nb_malik" ( "xmodel.gdf" )', gdt)
         self.assertGreater(len(models), 100)
-        for model in models:
+        for model in all_models:
             self.assertIn(f'"{model}" ( "xmodel.gdf" )', gdt)
             with (self.root / art_assets.MODELS / (model + ".XMODEL_BIN")).open("rb") as data:
                 self.assertEqual(data.read(5), b"*LZ4*")
@@ -289,6 +375,16 @@ class Staging(unittest.TestCase):
         self.assertNotIn("discarded_geometry", text)
         self.assertEqual(text.count('"classname" "actor_spawner_zm_usermap_zombie"'), 7)
         self.assertEqual(text.count('"script_noteworthy" "riser_location"'), 31)
+        self.assertEqual(text.count('"script_noteworthy" "zombie_dog_spawner"'), 1)
+        self.assertEqual(text.count('"classname" "actor_spawner_zm_factory_zombie_dog"'), 1)
+        locations = {}
+        for kind in ("dog_location", "riser_location"):
+            locations[kind] = {
+                (e.fields["targetname"], e.fields["origin"], e.fields["angles"])
+                for e in doc.entities if e.fields.get("script_noteworthy") == kind
+            }
+        self.assertEqual(len(locations["dog_location"]), 31)
+        self.assertEqual(locations["dog_location"], locations["riser_location"])
         for e in doc.entities:
             if e.kind == "misc_prefab" and "spawnable_weapon_" in e.fields["model"]:
                 self.assertEqual(e.fields["origin"].split()[2], "0")
@@ -401,6 +497,32 @@ class Staging(unittest.TestCase):
         stage.stage(self.root, apply=True)
         self.assertIn("new build", (self.root / stage.GSC).read_text())
 
+    def test_upgrade_two_file_backup_preserves_original_zone(self):
+        # Earlier installs managed only the map and GSC.
+        stage.stage(self.root, apply=True)
+        backup = self.root / stage.BACKUP
+        record = backup / "manifest.json"
+        manifest = json.loads(record.read_text())
+        del manifest["files"][stage.ZONE]
+        manifest["version"] = 1
+        record.write_text(json.dumps(manifest))
+        (backup / Path(stage.ZONE).name).unlink()
+        zone = write(self.root, stage.ZONE, self.before[stage.ZONE] + b"// older local support file\n")
+        original = zone.read_bytes()
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual(zone.read_bytes(), original)
+        stage.stage(self.root, apply=True)
+        self.assertEqual(json.loads(record.read_text())["version"], 2)
+        self.assertEqual((backup / zone.name).read_bytes(), original)
+        self.assertEqual(zone.read_bytes().count(b"xmodel,nb_malik"), 1)
+        staged = zone.read_bytes()
+        zone.write_bytes(staged + b"// hand edit\n")
+        with self.assertRaisesRegex(ValueError, "Local edits"):
+            stage.stage(self.root, restore=True, apply=True)
+        zone.write_bytes(staged)
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual(zone.read_bytes(), original)
+
     def test_local_edits_and_corrupt_backup_block_writes(self):
         stage.stage(self.root, apply=True)
         installed = (self.root / stage.MAP).read_bytes()
@@ -490,6 +612,51 @@ class Staging(unittest.TestCase):
             stage.stage(self.root, apply=True)
         self.assertFalse((self.root / stage.BACKUP).exists())
 
+    def test_stand_and_separate_local_chest_layout(self):
+        stand = fake_map("display", [iwmap.entity("box/blocks", "misc_model", {"model": "blocks"})])
+        self.prefabs["box"].write_text(stand)
+        layout = "map_source/" + maps.CHEST_LAYOUT
+        with self.assertRaisesRegex(ValueError, "No complete Mystery Box"):
+            stage.stage(self.root, apply=True)
+        pair = example_chest()
+        extra = [
+            e.replace("start_chest", "unused_chest").replace("keep this", "discard this")
+            for e in pair
+        ]
+        for broken in (extra, pair[:1], pair + pair):
+            write(self.root, layout, fake_map("broken", broken))
+            with self.assertRaises(ValueError):
+                stage.stage(self.root, apply=True)
+        self.assertFalse((self.root / stage.BACKUP).exists())
+        other = iwmap.entity("other/base", "misc_prefab", {"model": "_prefabs/ignore.map"})
+        write(self.root, layout, fake_map("chests", [*extra, *pair, other]))
+        platform = "map_source/" + maps.CHEST_PLATFORM
+        write(self.root, platform, fake_map("unexpected_gameplay", pair))
+        with self.assertRaisesRegex(ValueError, "scenery-only"):
+            stage.stage(self.root, apply=True)
+        write(self.root, platform, stand)
+        with self.assertRaisesRegex(ValueError, "No complete Mystery Box"):
+            custom = {"box": {"model": maps.CORE + maps.PREFABS["box"] + ".map"}}
+            stage.stage(self.root, prefabs=write(self.project, "explicit.json", json.dumps(custom)))
+        stage.stage(self.root, apply=True)
+        source = (self.root / stage.MAP).read_text()
+        level = maps.parse_map(source)
+        point, barrier = maps._chest(level.entities)
+        self.assertIn("keep this", barrier.raw)
+        self.assertNotIn("unused_chest", source)
+        self.assertNotIn(maps.CHEST_LAYOUT, source)
+        self.assertNotIn("_prefabs/ignore.map", source)
+        self.assertEqual(point.fields["origin"], barrier.fields["origin"])
+        self.assertEqual(point.fields["angles"], barrier.fields["angles"])
+        self.assertEqual(point.fields["angles"], "0 180 0")
+        self.assertEqual(point.fields["origin"].split()[2], "206.25")
+        stand = next(e for e in level.entities if e.fields.get("model") == maps.CHEST_PLATFORM)
+        self.assertEqual(stand.fields["angles"], "0 270 0")
+        self.assertNotIn(maps.PREFABS["box"], source)
+        self.assertEqual(level.world.brushes, 2)  # One clip under the new chest.
+        jugg = next(e for e in level.entities if maps.PREFABS["juggernog"] in e.fields.get("model", ""))
+        self.assertEqual(float(jugg.fields["angles"].split()[1]) % 360, 0)
+
     def test_nested_prefab_and_path_guards(self):
         child = "_prefabs/zm/elsewhere/child.map"
         write(self.root, "map_source/" + child, self.prefabs["power"].read_bytes())
@@ -535,6 +702,7 @@ class InputChecks(unittest.TestCase):
             (("doors", 1, "cost"), False),
             (("doors", 1, "to"), "zone_eddie"),
             (("doors", 0, "bounds"), [0] * 6),
+            (("doors", 0, "trigger"), base["doors"][0]["bounds"]),
             (("zones", 1, "spawns"), []),
             (("zones", 1, "name"), "start_zone"),
             (("zones", 0, "bounds", 1), base["zones"][0]["bounds"][0]),
@@ -560,7 +728,7 @@ class InputChecks(unittest.TestCase):
         base["zones"].reverse()
         markers.validate(base)
         entities = "".join(markers.gameplay_entities(base, None))
-        self.assertEqual(entities.count('"targetname" "zombie_door"'), 6)
+        self.assertEqual(entities.count('"targetname" "zombie_door"'), 12)
 
     def test_parser_handles_braces_comments_and_invalid_inputs(self):
         sample = fake_map("material", []).replace("// entity 0", "// }\n/* { } */\n// entity 0")

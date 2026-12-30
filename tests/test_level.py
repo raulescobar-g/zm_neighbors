@@ -7,14 +7,16 @@ import math
 import re
 import unittest
 from collections import Counter
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 
 from tools import build, furnish, iwmap, level, points, stage_map, stage_markers
 from tools import check_routes as nav
 
 ROOT = Path(__file__).resolve().parents[1]
-FACE = re.compile(r"\( ([^()]+) \) \( ([^()]+) \) \( ([^()]+) \) (\S+) " + re.escape(iwmap.FACE_SUFFIX))
+FACE = re.compile(
+    r"\( ([^()]+) \) \( ([^()]+) \) \( ([^()]+) \) (\S+) ((?:[-\d.]+ ){6}" + re.escape(iwmap.LIGHTMAP) + ")"
+)
 
 
 def overlaps(a, b):
@@ -62,8 +64,9 @@ class GeneratedLevel(unittest.TestCase):
             faces = FACE.findall(block)
             self.assertEqual(len(faces), 10 if solid.form.startswith("round_") else 6)
             mid = [(solid.bounds[i] + solid.bounds[i + 3]) / 2 for i in range(3)]
-            for a, b, c, material in faces:
+            for a, b, c, material, suffix in faces:
                 self.assertEqual(material, level.MATERIALS[solid.surface])
+                self.assertEqual(suffix, iwmap.face_suffix(material))
                 p, q, r = ([float(k) for k in s.split()] for s in (a, b, c))
                 u, v = ([point[k] - p[k] for k in range(3)] for point in (q, r))
                 normal = [u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3] for k in range(3)]
@@ -106,6 +109,8 @@ class GeneratedLevel(unittest.TestCase):
         self.assertTrue(all(min(light.rgb) > 0.75 for light in self.scene.lights))
         self.assertEqual(counts["light"], len(self.scene.lights))
         self.assertEqual(counts["reflection_probe"], len(self.scene.probes))
+        for probe in (e for e in self.map.entities if e.kind == "reflection_probe"):
+            self.assertEqual(probe.fields["resolution"], "4x")
         for point in [light.pos for light in self.scene.lights] + [p for p, _ in self.scene.probes]:
             self.assertTrue(nav.contains(point, build.SKY))
             self.assertFalse(
@@ -115,11 +120,38 @@ class GeneratedLevel(unittest.TestCase):
                 f"Emitter in a solid: {point}",
             )
 
+    def test_light_types_and_reflection_boxes_survive_export(self):
+        lights = [e.fields for e in self.map.entities if e.kind == "light"]
+        self.assertEqual({s["spawnflags"] for s in lights}, {"68", "84", "82"})
+        self.assertEqual(len({s["origin"] for s in lights}), len(lights))
+        for lamp in lights:
+            spot = lamp["PRIMARY_TYPE"] == "PRIMARY_SPOT"
+            shadow = lamp["PRIMARY_NOSHADOWMAP"] == "0"
+            if spot:
+                self.assertEqual(lamp["spawnflags"], "68" if shadow else "84")
+                self.assertTrue(0 < float(lamp["fov_outer"]) < 180)
+                self.assertTrue(0 <= float(lamp["cut_on"]) < float(lamp["radius"]))
+                self.assertEqual(len(lamp["angles"].split()), 3)
+            else:
+                self.assertEqual(lamp["PRIMARY_TYPE"], "PRIMARY_OMNI")
+                self.assertFalse(shadow)
+                self.assertNotIn("fov_outer", lamp)
+        volumes = []
+        for probe in (e.fields for e in self.map.entities if e.kind == "reflection_probe"):
+            center, low, high = [
+                list(map(float, probe[key].split())) for key in ("origin", "size_min", "size_max")
+            ]
+            self.assertTrue(min(low + high) > 0)
+            bounds = [center[i] - low[i] for i in range(3)] + [center[i] + high[i] for i in range(3)]
+            volumes.append(bounds)
+        for a, b in combinations(volumes, 2):
+            self.assertFalse(overlaps(a, b), (a, b))
+
     def test_authored_homes_and_quest_props(self):
-        for owner in ("raul", "maya", "luis", "eddie"):
+        for owner in ("raul", "fer", "mau", "eddie"):
             self.assertGreater(sum(s.label.startswith(owner + "/") for s in self.scene.solids), 100)
             self.assertGreater(len({m.prop for m in self.scene.models if m.room.startswith(owner + "/")}), 12)
-        expected = ["kitchen", "raul", "maya", "luis", "eddie"]
+        expected = ["kitchen", "raul", "fer", "mau", "eddie"]
         for owner, device in zip(expected, self.data["quest"], strict=True):
             self.assertTrue(
                 any(
@@ -130,7 +162,7 @@ class GeneratedLevel(unittest.TestCase):
             )
         # The two doors are vertically aligned without sharing triggers.
         lower, upper = [
-            next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_maya", "zone_eddie")
+            next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_fer", "zone_eddie")
         ]
         self.assertEqual(lower["bounds"][:2], upper["bounds"][:2])
         self.assertFalse(overlaps(lower["trigger"], upper["trigger"]))
@@ -160,6 +192,20 @@ class GeneratedLevel(unittest.TestCase):
             if key != "return":
                 self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + level.HEAD)
 
+    def test_gate_triggers_clear_both_solid_faces(self):
+        for door in self.data["doors"]:
+            with self.subTest(gate=door["to"]):
+                slab = door["bounds"]
+                near, far = stage_markers.door_sides(door)
+                axis = min((0, 1), key=lambda i: slab[i+3] - slab[i])
+                self.assertLess(near[axis+3], slab[axis])
+                self.assertGreater(far[axis], slab[axis+3])
+                for side in (near, far):
+                    self.assertFalse(overlaps(side, slab))
+                    self.assertTrue(nav.contains(side[:3], door["trigger"]))
+                    self.assertTrue(nav.contains(side[3:], door["trigger"]))
+                    self.assertGreater(side[axis+3] - side[axis], nav.RADIUS)
+
     def test_glazed_doors_fill_only_the_planned_gate(self):
         def volume(b):
             return math.prod(b[i + 3] - b[i] for i in range(3))
@@ -170,7 +216,7 @@ class GeneratedLevel(unittest.TestCase):
             parts = []
             for brush in stage_markers.door_brushes(key, bounds):
                 corners = [
-                    tuple(map(float, pt.split())) for a, b, c, _ in FACE.findall(brush) for pt in (a, b, c)
+                    tuple(map(float, pt.split())) for a, b, c, _, _ in FACE.findall(brush) for pt in (a, b, c)
                 ]
                 self.assertTrue(all(nav.contains(p, bounds) for p in corners))
                 axes = tuple(zip(*corners, strict=True))
@@ -215,6 +261,21 @@ class Paths(unittest.TestCase):
         self.assertEqual(self.routes.all_open + 1, 128)
         self.assertEqual(self.routes.diagnose(), [])
 
+    def test_each_doorway_needs_a_direct_crossing(self):
+        passages = self.routes.passages
+        self.assertEqual(Counter(p.label.split("/")[0] for p in passages),
+                         {"raul": 9, "fer": 7, "mau": 7, "eddie": 6})
+        cells = list(self.routes.samples(self.routes.reachable(self.routes.all_open)))
+        # Mau's bathroom also has an exit through the bedroom. A couch
+        # across this opening would leave the zone graph fully connected.
+        door = next(p for p in passages if p.label == "mau/wall 4" and p.start[1] < 0)
+        self.assertTrue(self.routes.crosses(door, cells))
+        closed = [
+            p for p in cells
+            if abs(p[0] - door.start[0]) > 5 or p[2] < level.STOREY or not -140 < p[1] < -64
+        ]
+        self.assertFalse(self.routes.crosses(door, closed))
+
     def test_bedroom_aisle_works_without_mantling(self):
         behind_bed = (*level.xy(level.DX + 230, level.DY + 16), 0)
         self.assertIn(self.routes.near(behind_bed), self.routes.reachable(self.routes.all_open))
@@ -246,7 +307,7 @@ class Paths(unittest.TestCase):
             "wallbuy_2": garden,
             "box": eddie,
             "double_tap": eddie,
-            "speed_cola": garden | masks["maya"],
+            "speed_cola": garden | masks["fer"],
         }.items():
             loc = self.routes.objects[role]
             x, y, z = loc["origin"]
@@ -258,7 +319,7 @@ class Paths(unittest.TestCase):
             self.assertIn(sample, self.routes.reachable(opened), role)
         for device, needed in zip(
             self.data["quest"],
-            [kitchen, 0, garden | masks["maya"], garden | masks["luis"], eddie],
+            [kitchen, 0, garden | masks["fer"], garden | masks["mau"], eddie],
             strict=True,
         ):
             self.assertTrue(
@@ -277,7 +338,9 @@ class Paths(unittest.TestCase):
         data = points.gameplay()
         # A deliberately narrow shutter leaves a walkable gap in its aperture.
         data["doors"][-1]["bounds"][3] = data["doors"][-1]["bounds"][0] + 4
-        self.assertTrue(any("bypass" in x for x in nav.Routes(self.scene, data).diagnose()))
+        problems = nav.Routes(self.scene, data).diagnose()
+        self.assertTrue(any("bypass" in x for x in problems))
+        self.assertTrue(any("usable approach" in x for x in problems))
 
 
 if __name__ == "__main__":

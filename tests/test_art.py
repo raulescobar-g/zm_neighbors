@@ -8,7 +8,7 @@ import unittest
 from functools import lru_cache
 from pathlib import Path
 
-from tools import art_assets, build, furnish, level, points, stage_markers
+from tools import art_assets, build, furnish, iwmap, level, points, stage_markers
 from tools import check_routes as nav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,10 +62,18 @@ f 1/1/1 2/2/1 3/3/1
         for index, v in enumerate((0, 2, 1)):
             offset = 208 + index * 32
             self.assertEqual(struct.unpack_from("<3H3h", raw, offset), (0x8F03, v, 0x89EC, 0, 0, 32767))
-            self.assertEqual(struct.unpack_from("<HHff", raw, offset + 20), (0x1AD4, 1, v == 1, v == 2))
+            self.assertEqual(struct.unpack_from("<HHff", raw, offset + 20), (0x1AD4, 1, v == 1, v != 2))
         self.assertEqual(struct.unpack_from("<4H", raw, 304), (0x62AF, 1, 0x87D4, 0))
         self.assertIn(b"nb_oak\0", raw)
         self.assertIn(b"Lambert\0", raw)
+
+    def test_rigid_uv_keeps_atlas_rows_and_repeating_textures(self):
+        # OBJ uses a bottom-left origin. BO3 samples both swatches and
+        # texture repeats from the top. Never clamp or wrap the mesh UV.
+        for u, v in ((0.234375, 0.921875), (-0.25, 2.75), (3.5, -0.625)):
+            tri = self.tri.replace("vt 0 0", f"vt {u} {v}")
+            blob, _, _ = art_assets.xmodel(tri, "nb_sample", {"nb_oak"})
+            self.assertEqual(struct.unpack_from("<ff", uncompressed(blob), 232), (u, 1 - v))
 
     def test_lengths_and_bad_inputs(self):
         for size in (0, 14, 15, 16, 269, 270, 271, 4096, 65536):
@@ -91,7 +99,14 @@ f 1/1/1 2/2/1 3/3/1
         self.assertRaises(ValueError, art_assets._check_tiff, "nb_bad", b"II*\0" + bytes(17))
 
     def test_gdt_paths_and_roles(self):
-        entry = art_assets._rigid("nb_chair", ["nb_oak", "nb_cloth"])
+        raw, slots, _ = art_assets.xmodel(self.tri.replace("nb_oak", "glass_clear_model"), "nb_sample", {})
+        self.assertEqual(slots, (iwmap.WINDOW_GLASS,))
+        self.assertIn(iwmap.WINDOW_GLASS.encode("ascii") + b"\0", uncompressed(raw))
+        self.assertNotIn(b"glass_clear_model", uncompressed(raw))
+        self.assertEqual(level.MATERIALS["glass"], slots[0])
+        entry = art_assets._model_entry("nb_chair", ["nb_oak", "nb_cloth"])
+        self.assertIn('"BulletCollisionLOD" "None"', entry)
+        self.assertEqual(level.MATERIALS["clip"], "clip_full")
         self.assertIn(r'"filename" "zm_neighbors\\nb_chair.XMODEL_BIN"', entry)
         self.assertIn(r'"materials" "nb_oak\r\nnb_cloth\r\n"', entry)
         self.assertIn('"coreSemantic" "Normal"', art_assets._image("nb_grain_n", True))
@@ -109,6 +124,37 @@ f 1/1/1 2/2/1 3/3/1
             {p.stem for p in (ART / "models").glob("*.obj")},
             {n for row in furnish.CATALOG.values() for n in row["models"]},
         )
+
+    def test_material_gloss_is_bounded_and_explicit(self):
+        def definition(surface, **kwargs):
+            _, entries = art_assets._surfaces({"nb_test": {"surface": surface, "color": "nb_test", **kwargs}})
+            return entries[0]
+
+        for invalid in ([4, 2], [0, 18], [-1, 0], [True, 2], [0, "2"], [0, float("nan")], 1, []):
+            with self.subTest(gloss=invalid), self.assertRaisesRegex(ValueError, "gloss"):
+                definition("cloth", gloss=invalid)
+        varnish = definition("wood", gloss=[2, 7.25])
+        self.assertIn('"glossRangeMin" "2"', varnish)
+        self.assertIn('"glossRangeMax" "7.25"', varnish)
+        self.assertLess(art_assets.GLOSS_BOUNDS["cloth"][1], art_assets.GLOSS_BOUNDS["wood"][1])
+
+    def test_curtain_alpha_and_emissive_lamps(self):
+        specs = json.loads((ART / "materials.json").read_text())
+        curtain = (ART / "textures/nb_sheer.tif").read_bytes()
+        floor = (ART / "textures/nb_planks.tif").read_bytes()
+        art_assets._check_tiff("nb_sheer", curtain, alpha=True)
+        with self.assertRaises(ValueError):
+            art_assets._check_tiff("nb_sheer", curtain)
+        with self.assertRaises(ValueError):
+            art_assets._check_tiff("nb_planks", floor, alpha=True)
+        self.assertNotIn("compressed no alpha", art_assets._image("nb_sheer", False, alpha=True))
+        images, entries = art_assets._surfaces({k: specs[k] for k in ("nb_sheer", "nb_lens", "nb_lantern")})
+        self.assertEqual(images["nb_sheer"], (False, True))
+        self.assertEqual(sum('"materialType" "lit_transparent_nocull"' in item for item in entries), 1)
+        self.assertEqual(sum('"materialType" "lit_emissive"' in item for item in entries), 2)
+        for settings in ({"emission": -1}, {"emission": True}, {"sheer": True, "emission": 1}):
+            with self.assertRaises(ValueError):
+                art_assets._surfaces({"nb_bad": {"surface": "cloth", "color": "nb_bad", **settings}})
 
     def test_corrupt_texture_rejected_before_install(self):
         # Keep the IFD intact. A broken pixel stream must fail the dry run too.
