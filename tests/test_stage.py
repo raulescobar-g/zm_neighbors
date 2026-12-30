@@ -339,7 +339,9 @@ class Staging(unittest.TestCase):
         for name in art_assets.RUNTIME_MODELS:
             self.assertEqual(script.count(f'#precache( "model", "{name}" );'), 1)
             self.assertEqual(zone.splitlines().count("xmodel," + name), 1)
-        for module in (r"zm\_zm_score", r"zm\_zm_powerups", r"shared\clientfield_shared"):
+        for module in (
+            r"zm\_zm_score", r"zm\_zm_powerups", r"zm\_zm_perks", r"shared\clientfield_shared", r"shared\ai\zombie_utility",
+        ):
             self.assertEqual(script.count("#using scripts\\" + module + ";"), 1)
         ordered = [
             "shutter DisconnectPaths()",
@@ -717,7 +719,7 @@ class InputChecks(unittest.TestCase):
             (("starts", 1, "origin"), [10000, 0, 0]),
             (("doors", -1, "cost"), 1),
             (("doors", 1, "cost"), False),
-            (("doors", 1, "to"), "zone_eddie"),
+            (("doors", 1, "to"), "zone_unit_2b"),
             (("doors", 0, "bounds"), [0] * 6),
             (("doors", 0, "trigger"), base["doors"][0]["bounds"]),
             (("zones", 1, "spawns"), []),

@@ -5,7 +5,8 @@ import re
 import shlex
 import struct
 import unittest
-from collections import Counter
+from collections import Counter, namedtuple
+from itertools import combinations
 from pathlib import Path
 
 from tools import art_assets, malik, points, roll_props, stage
@@ -13,132 +14,199 @@ from tools import art_assets, malik, points, roll_props, stage
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class HouseRules(unittest.TestCase):
-    def setUp(self):
-        self.code = (ROOT / "gameplay/roulette.gsc").read_text("ascii")
+Event = namedtuple("Event", "tier key family mode title tip")
 
-    def cards(self, deck):
-        start, end = stage._function(stage._mask(self.code), "nb_" + deck)
-        return re.findall(r'nb_card\( deck, "(\w+)", "([^"]+)", "([^"]+)" \);', self.code[start:end])
 
-    def test_decks_have_unique_short_labels_and_real_effects(self):
-        treats, dares = self.cards("treats"), self.cards("dares")
-        self.assertEqual([key for key, _, _ in treats[:4]], ["couch", "bottomless", "double_points", "tips"])
-        all_cards = treats + dares
-        self.assertEqual((len(treats), len(dares)), (12, 12))
-        self.assertEqual(len({c[0] for c in all_cards}), len(all_cards))
-        self.assertEqual(len({c[1] for c in all_cards}), len(all_cards))
-        self.assertTrue(all(len(title) <= 24 and len(tip) <= 40 for _, title, tip in all_cards))
-        for key, _, _ in all_cards:
-            if key not in {"full_ammo", "minigun", "double_points", "insta_kill"}:
-                self.assertRegex(self.code, rf'\bkey == "{key}"')
+class Roulette(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.code = (ROOT / "gameplay/roulette.gsc").read_text("ascii")
+        cls.events = [Event(*re.findall(r'"([^"]+)"', row))
+                      for row in cls.code.splitlines() if row.strip().startswith("nb_event( wheel,")]
+
+    def body(self, name):
+        return self.code.split("function nb_" + name + "(", 1)[1].split("\nfunction ", 1)[0]
+
+    def test_catalog_descriptions_match_the_play_guide_and_dispatch(self):
+        self.assertEqual(Counter(e.tier for e in self.events),
+                         {"GOOD": 12, "MID": 8, "BAD": 9, "RARE": 8, "LEGENDARY": 5})
+        self.assertEqual(len({e.key for e in self.events}), len(self.events))
+        self.assertEqual(len({e.title for e in self.events}), len(self.events))
+        guide = (ROOT / "docs/ROLLS.md").read_text("utf8")
+        self.assertEqual(re.findall(r"^\| ([A-Z][A-Z0-9 -]+) \|", guide, re.M), [e.title for e in self.events])
+        for event in self.events:
+            self.assertLessEqual(len(event.title), 17)
+            self.assertLessEqual(len(event.tip), 32)
+            self.assertIn(event.mode, {"start", "all", "coop", "zm"})
+            self.assertRegex(self.code, rf'(?:key|kills|loot|horde) == "{event.key}"')
         self.assertIn("zm_powerups::specific_powerup_drop", self.code)
-        self.assertIn("nb_players().size < 2", self.code)
-        self.assertIn('card.key == deck.previous', self.code)
-        self.assertIn('deck.cards[pick] = deck.cards[deck.left]', self.code)
+        self.assertIn("zm_perks::give_random_perk()", self.code)
+        self.assertIn('zombie_utility::set_zombie_run_cycle( speed )', self.code)
 
-    def test_fetch_and_cones_have_limits_and_teardown(self):
-        def body(name):
-            return self.code.split("function nb_" + name + "(", 1)[1].split("\nfunction ", 1)[0]
+    def test_actual_weights_cover_all_100_values(self):
+        body = self.body("tier")
+        limits = [(int(n), t) for n, t in re.findall(r'if \( roll < (\d+) \)\s+return "(\w+)";', body)]
+        limits.append((100, re.findall(r'return "(\w+)";', body)[-1]))
+        outcomes = Counter(next(t for limit, t in limits if n < limit) for n in range(100))
+        self.assertIn("nb_tier( RandomInt( 100 ) )", self.body("spin"))
+        self.assertEqual(outcomes, {"GOOD": 32, "MID": 26, "BAD": 28, "RARE": 11, "LEGENDARY": 3})
 
-        self.assertIn('card.key == "cones" && level.round_number % 6 == 0', body("draw"))
-        self.assertIn('Attach( "nb_traffic_cone", "j_head", true )', body("cones"))
-        self.assertIn("150 * ( person.headshots - person.nb_heads )", body("cones"))
-        self.assertIn('gift.key == "fetch"', body("roll"))
-        self.assertIn('else if ( malik )', body("roll"))
-        self.assertEqual(re.findall(r"thread nb_fetch\( (\d+) \)", body("roll")), ["3", "1"])
-        on_death = body("on_drop")
-        self.assertLess(on_death.index('waittill( "death" )'), on_death.index("basket.left <= 0"))
-        self.assertLess(on_death.index("basket.left--"), on_death.index("thread nb_ball("))
-        pickup = body("ball")
-        self.assertIn('ball SetModel( "nb_tennis_ball" )', pickup)
-        self.assertIn("ball NotSolid()", pickup)
-        self.assertIn("Distance( person.origin, feet ) > 48", pickup)
-        self.assertLess(pickup.index('trace["fraction"] < 1'), pickup.index("buddy nb_award( 300 )"))
-        self.assertEqual(pickup.count('ball notify( "nb_collected" )'), 2)
-        self.assertEqual(pickup.count("ball Delete()"), 2)
-        for func in ("fetch", "on_drop", "ball", "bounce"):
-            self.assertIn('level endon( "end_of_round" )', body(func))
-        self.assertIn('level waittill( "end_of_round" )', body("end_ball"))
-        self.assertIn("self Delete()", body("end_ball"))
-
-    def test_rotation_is_endless_and_round_effects_are_bounded(self):
+    def test_nonstop_schedule_including_overlapping_malik_waves(self):
+        rules = [tuple(map(int, m)) for m in re.findall(
+            r'if \( number >= (\d+) && number % (\d+) == 0 \)\s+return (\d+);', self.body("count"))]
+        self.assertEqual(rules, [(20, 3, 3), (10, 5, 2)])
+        self.assertRegex(self.body("count"), r"return 1;\s*}\s*$")
         self.assertEqual(self.code.count('level waittill( "start_of_round" )'), 1)
         self.assertEqual(self.code.count("thread nb_roll("), 1)
         self.assertIn("nb_book_malik( number )", self.code)
-        self.assertIn('level waittill( "end_of_round" )', self.code)
-        self.assertIn('level endon( "end_of_round" )', self.code)
-        self.assertIn('fine = Int( Min( 150, person.score ) )', self.code)
-        self.assertIn('add_to_player_score( Int( amount ) )', self.code)
-        self.assertNotRegex(self.code, r"(?i)\b(?:endgame|intermission|EnableInvulnerability|DoDamage|TakeWeapon)\(")
-        self.assertNotRegex(self.code, r"SetText\([^;\n]*\+ [a-zA-Z_]+\s*\)")
-        self.assertEqual(self.code.count("NewHudElem()"), 1)
-        items = set(re.findall(r"board\.(\w+) = nb_item\(", self.code))
-        self.assertEqual(items, set(re.findall(r"board\.(\w+) Destroy\(", self.code)))
-        self.assertEqual(items, set(re.findall(r"board\.(\w+)\.alpha = 0", self.code)))
-        self.assertIn("board.clock SetValue( left )", self.code)
-
-    def test_timed_bonus_countdown_survives_double_rolls(self):
-        timer = self.code.split("function nb_bonus_time(", 1)[1].split("\nfunction ", 1)[0]
-        self.assertIn("board.seconds SetValue( 20 - Int( pulse / 10 ) )", timer)
-        self.assertIn("stacked && pulse == 25", timer)
-        self.assertIn("!stacked && pulse == 50", timer)
-        self.assertNotIn("board.clock", timer)
-        gift = self.code.split("function nb_gift(", 1)[1].split("\nfunction ", 1)[0]
-        self.assertIn("pulse < 200", gift)
-        self.assertIn("nb_bonus_time( board, gift.title, stacked, pulse )", gift)
-        self.assertLess(gift.index("wait 0.1"), gift.index("nb_hide_timer( board )"))
-        self.assertIn('MALIK ROUND    /    DOUBLE TROUBLE', self.code)
-
-    def test_malik_tracks_exactly_every_six_rounds(self):
-        gsc = (ROOT / "gameplay/malik.gsc").read_text("ascii")
-        expr = re.search(r"level\.next_dog_round = number \+ (\d+) - \( number % (\d+) \);", gsc)
-        self.assertIsNotNone(expr)
-        step, period = map(int, expr.groups())
+        self.assertIn("number % 6 == 0", self.code)
+        dog = (ROOT / "gameplay/malik.gsc").read_text("ascii")
+        step, period = map(int, re.search(r"level\.next_dog_round = number \+ (\d+) - \( number % (\d+) \);", dog).groups())
         for number in range(1, 1501):
             self.assertEqual(number + step - number % period, (number // 6 + 1)*6)
-        self.assertIn("number % 6 == 0", self.code)
-        self.assertIn('self SetModel( "nb_malik" )', gsc)
-        self.assertNotIn("round_spawn_func", gsc)
-        self.assertNotIn("round_wait_func", gsc)
+            rolls = next((n for first, every, n in rules if number >= first and number % every == 0), 1)
+            if number % 6 == 0:
+                self.assertEqual(rolls, 3 if number >= 24 else 1)
+        self.assertIn('self SetModel( "nb_malik" )', dog)
+        self.assertNotRegex(dog, r"round_(spawn|wait)_func")
+        self.assertNotRegex(self.code, r"(?i)\b(?:endgame|intermission|EnableInvulnerability|DoDamage|TakeWeapon)\(")
 
-    def test_rent_waits_for_a_clear_shot_and_counts_one_household_kill(self):
-        source = stage._mask(self.code)
-        a, b = stage._function(source, "nb_rent_ready")
-        ready = self.code[a:b]
-        self.assertIn("GetAITeamArray( level.zombie_team )", ready)
-        self.assertIn("IsAlive( actor )", ready)
-        self.assertIn("!IsDefined( actor.nb_malik_visible )", ready)
-        dog = (ROOT / "gameplay/malik.gsc").read_text("ascii")
-        self.assertLess(dog.index('self waittill( "visible" )'), dog.index("self.nb_malik_visible = true"))
-        self.assertIn("BulletTrace(", ready)
-        self.assertIn('trace["entity"] == actor', ready)
-        countdown = self.code.split("function nb_countdown(", 1)[1].split("\nfunction ", 1)[0]
-        wait_at = countdown.index("while ( !nb_rent_ready() )")
-        self.assertLess(wait_at, countdown.index("person.nb_initial_kills = person.kills"))
-        self.assertLess(wait_at, countdown.index("board.clock SetValue( left )"))
-        self.assertIn('task.key == "rent" && person.nb_pass', countdown)
-        self.assertIn("if ( person.nb_pass || rent_paid )", countdown)
+    def test_triples_have_legal_draws_even_after_excluding_three_previous_picks(self):
+        # Exhaust every legal pair from the shipped catalog. The next reel
+        # may also exclude up to three prior results, including after a quit.
+        eligible = self.body("eligible")
+        self.assertIn('entry.mode == "coop" && players < 2', eligible)
+        self.assertIn('entry.mode == "zm" && number % 6 == 0', eligible)
+        self.assertIn('number == 1 && entry.mode != "start"', eligible)
+        self.assertIn("entry.key == last.key", eligible)
+        self.assertIn("entry.family == other.family", eligible)
+        self.assertIn("preferred = legal;", self.body("spin"))
+        self.assertNotIn("while", self.body("spin"))
+        self.assertEqual({e.key for e in self.events if e.mode == "start"},
+                         {"cash", "bottomless", "double_points", "bounty"})
+        self.assertTrue(all(e.mode == "zm" for e in self.events if e.family == "horde"))
+        pairs = set(re.findall(r'entry\.family == "(\w+)" && other\.family == "(\w+)"', eligible))
+        self.assertEqual(pairs, {("horde", "supply"), ("supply", "horde"), ("loot", "hazard"), ("hazard", "loot")})
 
-    def test_four_neighbors_and_optional_wifi(self):
+        def allowed(a, b):
+            return (a.family != b.family and (a.family, b.family) not in pairs
+                    and {a.key, b.key} != {"king", "chain"})
+
+        for banned in (set(), {"coop"}, {"zm"}, {"zm", "coop"}):
+            pool = [e for e in self.events if e.mode not in banned]
+            for a, b in combinations(pool, 2):
+                if allowed(a, b):
+                    count = sum(allowed(a, c) and allowed(b, c) for c in pool)
+                    self.assertGreater(count, 3, (banned, a.key, b.key))
+
+    def test_reels_share_the_round_but_have_separate_clocks(self):
+        self.assertIn("slot < 3", self.body("board"))
+        self.assertEqual(self.code.count("NewHudElem()"), 1)
+        self.assertIn("board.parts[board.parts.size] = item", self.body("item"))
+        self.assertIn("foreach ( item in board.parts )", self.body("remove_board"))
+        self.assertIn("item Destroy()", self.body("remove_board"))
+        self.assertIn("item.alpha = 0", self.body("hide"))
+        self.assertNotRegex(self.code, r"SetText\([^;\n]*\+")
+        self.assertIn("nb_effect( spins[i], board.reels[i] )", self.body("roll"))
+        self.assertIn("reel.seconds SetValue( 20 - Int( pulse / 10 ) )", self.body("timed"))
+        self.assertIn("pulse < 200", self.body("timed"))
+        self.assertIn("pulse % 60 == 0", self.body("timed"))
+        self.assertIn("nb_clear_reel( reel )", self.body("timed"))
+        self.assertIn("fine = Int( Min( amount, self.score ) )", self.code)
+        self.assertIn("add_to_player_score( Int( amount ) )", self.code)
+        self.assertIn("if ( gun != held || gun.clipSize <= 0 )", self.body("mag"))
+
+    def test_live_props_cannot_pay_twice_or_persist_across_rounds(self):
+        for func in ("roll", "wave", "effect", "headshots", "on_kill", "pickup", "bounce", "life", "mine"):
+            for signal in ("end_game", "end_of_round"):
+                self.assertIn(f'level endon( "{signal}" )', self.body(func), func)
+        self.assertIn('level waittill( "end_of_round" )', self.body("expire"))
+        self.assertIn("self Delete()", self.body("expire"))
+        self.assertIn('self notify( "nb_finished" )', self.body("retire"))
+        self.assertIn("prop NotSolid()", self.body("prop"))
+        self.assertIn("prop thread nb_expire()", self.body("prop"))
+        self.assertIn("state.balls = 1", self.body("wave"))
+        self.assertIn("state.balls = 3", self.body("wave"))
+        kill = self.body("on_kill")
+        self.assertLess(kill.index("state.balls--"), kill.index("thread nb_pickup( spot, true )"))
+        self.assertLess(kill.index("state.chips--"), kill.index("thread nb_pickup( spot, false )"))
+        pickup = self.body("pickup")
+        self.assertLess(pickup.index("!nb_visible("), pickup.index("prop nb_retire()"))
+        self.assertLess(pickup.index("prop nb_retire()"), pickup.index("buddy nb_award("))
+        self.assertIn("tick < 150", pickup)
+        self.assertIn("Distance( person.origin, feet ) > 48", pickup)
+        self.assertIn("!nb_visible(", self.body("pull"))
+        self.assertIn("!nb_visible(", self.body("mine"))
+        self.assertIn("GetTime() - person.nb_blast < 1000", self.body("mine"))
+        self.assertIn('state.horde == "cones"', self.body("headshots"))
+        self.assertIn('self Attach( "nb_crown", "j_head", true )', self.body("modify"))
+        self.assertIn('self Attach( "nb_traffic_cone", "j_head", true )', self.body("modify"))
+        self.assertIn("state.crowned = true", self.body("modify"))
+        self.assertIn("self nb_scale( 8 )", self.body("modify"))
+        self.assertIn("actor.nb_modified = level.round_number", self.body("wave"))
+        self.assertIn("if ( malik ||", self.body("wave"))
+
+    def test_script_hooks_and_calls_match_the_declared_signatures(self):
+        scripts, _ = stage.script_additions()
+        source = re.sub(r'"(?:\\.|[^"\\])*"', 'string', stage._mask(scripts, strings=False))
+        calls = re.findall(r"\b(?:nb_|neighbors_)\w+\s*\(", source)
+        declarations = re.findall(r"\bfunction\s+(\w+)\s*\(([^)]*)\)", source)
+        arity = {name: args.count(",") + bool(args.strip()) for name, args in declarations}
+        self.assertEqual(len(arity), len(declarations))
+        self.assertGreater(len(calls), len(arity))
+        for call in re.finditer(r"\b((?:nb_|neighbors_)\w+)\s*\(", source):
+            # Commas inside a vector, a subscript or a nested call do not
+            # separate arguments to the outer function.
+            name = call[1]
+            self.assertIn(name, arity)
+            depth, count = 0, 0
+            for pos in range(call.end(), len(source)):
+                char = source[pos]
+                if char == ")" and depth == 0:
+                    count += bool(source[call.end():pos].strip())
+                    break
+                if char in "([":
+                    depth += 1
+                elif char in ")]":
+                    depth -= 1
+                elif char == "," and depth == 0:
+                    count += 1
+            else:
+                self.fail(f"Unterminated call to {name}")
+            self.assertEqual(count, arity[name], name)
+
+    def test_mine_size_and_models_match_the_visual_warning(self):
+        scripts, _ = stage.script_additions()
+        for model in art_assets.RUNTIME_MODELS:
+            self.assertIn(f'"{model}"', scripts)
+        kill = self.body("on_kill")
+        self.assertIn("else if ( state.chips > 0 )", kill)
+        self.assertLess(kill.index("state.balls > 0"), kill.index("state.chips > 0"))
+        mine = self.body("mine")
+        self.assertIn('ring nb_retire()', mine)
+        radius = int(re.search(r'Distance\( person.origin, feet \) > (\d+)', mine)[1])
+        ring = next(obj for name, obj, _, _ in roll_props.assets() if name == roll_props.RING)
+        distances = [math.hypot(*map(float, line.split()[1:3])) for line in ring.splitlines() if line.startswith("v ")]
+        self.assertAlmostEqual(max(distances), radius, places=5)
+        self.assertGreater(min(distances), 0.9 * radius)
+
+    def test_numeric_units_in_the_menu_quest_and_doors(self):
         data = points.gameplay()
-        self.assertTrue({"zone_fer", "zone_mau"} <= {z["name"] for z in data["zones"]})
         self.assertEqual([x["label"] for x in data["quest"]],
-                         ["Range timer", "Raul's TV", "Fer's radio", "Mau's amp", "Eddie's TV"])
+                         ["Range timer", "1A TV", "1B radio", "2A amplifier", "2B TV"])
         self.assertNotIn("power_on", self.code)
         self.assertNotIn("nb_open_return", self.code)
         circuit = (ROOT / "gameplay/circuit.gsc").read_text("ascii")
-        self.assertNotIn("initial_blackscreen_passed", circuit)
-        self.assertIn("Wi-Fi", circuit)
-
-    def test_local_menu_entry_matches_the_map(self):
+        self.assertEqual(dict(re.findall(r'names\["nb_open_(\w+)"\] = "([^"]+)";', circuit)),
+                         {"unit_1b": "Unit 1B", "unit_2a": "Unit 2A", "unit_2b": "Unit 2B",
+                          "garage": "Garage", "garden": "Courtyard", "kitchen": "Kitchen"})
         lines = (ROOT / "gameplay/usermap.info").read_text("ascii").splitlines()
         info = dict(shlex.split(line) for line in lines)
         self.assertEqual(len(info), len(lines))
         self.assertEqual(info["mapName"], Path(stage.MAP).stem)
-        self.assertEqual(info["title"], "Neighbors")
+        self.assertEqual(info["title"], "Apartment Roulette")
         self.assertIn("Malik", info["description"])
-        self.assertEqual(int(info["maxPlayers"]), len(points.gameplay()["starts"]))
+        self.assertEqual(int(info["maxPlayers"]), len(data["starts"]))
         self.assertEqual((info["isZombieMap"], info["isModMap"]), ("1", "0"))
 
 

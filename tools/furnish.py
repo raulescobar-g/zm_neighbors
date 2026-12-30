@@ -60,7 +60,7 @@ FOOTPRINTS = {
     "galley": [(1, 1, 105, 26, 36)],
     "fridge": [(107, 1, 145, 34, 70)],
     "breakfast": [(36, 77, 102, 119, 36)],
-    # The chest sits under the back shelf in Eddie's walk-in closet.
+    # The chest sits under the back shelf in Unit 2B's walk-in closet.
     "storage": [(154, 1, 183, 18, 31), (264, 1, 273, 18, 31)],
     "sink": [(252, 50, 275, 111, 36)],
     "toilet": [(246, 122, 274, 138, 28)],
@@ -138,10 +138,10 @@ def group(scene, room, *props):
         place(scene, prop)
 
 
-def raul(scene):
+def unit_1a(scene):
     group(
         scene,
-        "raul/living",
+        "unit_1a/living",
         "front_door",
         "sofa",
         "sleeper",
@@ -156,11 +156,11 @@ def raul(scene):
         "media_plant",
     )
     place(scene, "standing_lamp")
-    group(scene, "raul/signal", "console")
+    group(scene, "unit_1a/signal", "console")
     scene.add("clip", 127, 144, 42, 129.5, 212, 100)
     group(
         scene,
-        "raul/bedroom",
+        "unit_1a/bedroom",
         "platform_bed",
         "nightstand",
         "bedrug",
@@ -171,11 +171,11 @@ def raul(scene):
         "weights",
         "speakers",
     )
-    group(scene, "raul/bath", "vanity", "wc", "bathtub", "basin")
-    group(scene, "raul/laundry", "laundry", "heater", "feeder")
-    group(scene, "raul/patio", "terrace_set", "doormat")
+    group(scene, "unit_1a/bath", "vanity", "wc", "bathtub", "basin")
+    group(scene, "unit_1a/laundry", "laundry", "heater", "feeder")
+    group(scene, "unit_1a/patio", "terrace_set", "doormat")
     place(scene, "planter", 145.5, 23.5)
-    group(scene, "raul/kitchen", "kitchen", "refrigerator", "runner", "coffee_bar")
+    group(scene, "unit_1a/kitchen", "kitchen", "refrigerator", "runner", "coffee_bar")
     place(scene, "kitchen_print", y=346)
     # The low feeding stand sits against the end of the island. Keep the mat
     # just clear of the retracting partition's travel.
@@ -183,14 +183,14 @@ def raul(scene):
     place(scene, "island")
     scene.group = "kitchen/signal"
     scene.add("clip", 127, 398, 54, 137, 427, 68)
-    group(scene, "raul/garage", "workbench", "garage_cabinet")
+    group(scene, "unit_1a/garage", "workbench", "garage_cabinet")
     place(scene, "sedan", 430, 424, scale=0.85)
 
 
-def eddie(scene):
+def unit_2b(scene):
     group(
         scene,
-        "eddie/lounge",
+        "unit_2b/lounge",
         "sectional",
         "greenrug",
         "workstation",
@@ -200,73 +200,73 @@ def eddie(scene):
         "gallery",
     )
     place(scene, "sideboard")
-    group(scene, "eddie/signal", "media")
+    group(scene, "unit_2b/signal", "media")
     scene.add("clip", 126, 216, 42, 130, 263, 84)
-    group(scene, "eddie/kitchen", "galley", "fridge", "breakfast")
-    group(scene, "eddie/closet", "storage")
-    group(scene, "eddie/bedroom", "linen", "fan_east")
+    group(scene, "unit_2b/kitchen", "galley", "fridge", "breakfast")
+    group(scene, "unit_2b/closet", "storage")
+    group(scene, "unit_2b/bedroom", "linen", "fan_east")
     place(scene, "double_bed", y=301)
     # Keep the aisle past the dresser clear of the riser beside the bed.
     place(scene, "reading_chair", x=151.25, scale=0.9)
-    group(scene, "eddie/bath", "toilet", "sink", "shower", "utility")
+    group(scene, "unit_2b/bath", "toilet", "sink", "shower", "utility")
 
 
-def fer(scene):
-    group(scene, "fer/kitchen", "galley", "fridge")
+def unit_1b(scene):
+    group(scene, "unit_1b/kitchen", "galley", "fridge")
     place(scene, "breakfast", 76, 85, scale=0.9)
-    scene.group = "fer/living"
+    scene.group = "unit_1b/living"
     place(scene, "sofa", 23, 198, yaw=180, scale=0.87)
     place(scene, "prints", 0.44, 198, yaw=180, scale=0.88)
     place(scene, "glass_table", 73, 198, yaw=180, scale=0.8)
     place(scene, "woolrug", 59, 198, yaw=90, scale=0.72)
     place(scene, "paper_light", 65, 200)
     place(scene, "bookcase")
-    group(scene, "fer/signal", "broadcast")
-    scene.group = "fer/radio room"
+    group(scene, "unit_1b/signal", "broadcast")
+    scene.group = "unit_1b/radio room"
     place(scene, "prints", 78, 357.56, z=33, yaw=270, scale=0.88)
     place(scene, "baskets", 14, 283, z=16, yaw=90, scale=0.93)
     place(scene, "ficus", 20, 309, scale=0.83)
-    scene.group = "fer/bedroom"
+    scene.group = "unit_1b/bedroom"
     place(scene, "double_bed", 235.75, 77, scale=0.91)
     place(scene, "curtain", 211, 4)
-    scene.group = "fer/bath"
+    scene.group = "unit_1b/bath"
     place(scene, "toilet", 262, 169)
     place(scene, "vanity", 255, 230.625, yaw=180, scale=0.9)
-    group(scene, "fer/nursery", "potting")
+    group(scene, "unit_1b/nursery", "potting")
     for i, x in enumerate((159, 176, 191, 206)):
         place(scene, "ficus", x, 340, z=43.5, scale=0.42 + 0.1 * (i % 2), yaw=i * 90, collide=False)
     place(scene, "bonsai", 161, 262, scale=0.8)
     place(scene, "planter", 257, 350, yaw=90, scale=0.6)
 
 
-def mau(scene):
-    scene.group = "mau/lounge"
+def unit_2a(scene):
+    scene.group = "unit_2a/lounge"
     # Leave a running lane behind the sectional to the bathroom and booth.
     place(scene, "sectional", 168, 161, scale=0.87)
     place(scene, "greenrug", 183, 165, scale=0.88)
     place(scene, "media", 261, 158)
     place(scene, "fan_east", 191, 170)
     place(scene, "media_plant", 254, 219, yaw=180, scale=0.92)
-    scene.group = "mau/kitchen"
+    scene.group = "unit_2a/kitchen"
     place(scene, "galley", 256.5, 57, yaw=270)
     place(scene, "fridge", 133, 17)
     place(scene, "breakfast", 181, 73, yaw=180, scale=0.71)
-    scene.group = "mau/bedroom"
+    scene.group = "unit_2a/bedroom"
     for prop in ("platform_bed", "bedrug", "nightstand"):
         x, y = CATALOG[prop]["pivot"]
         place(scene, prop, x * 0.86, y * 0.86 + 3, scale=0.86)
     place(scene, "paper_light", 54, 61)
-    scene.group = "mau/bath"
+    scene.group = "unit_2a/bath"
     place(scene, "bathtub", 23, 193, yaw=270, scale=0.86)
     place(scene, "wc", 89.25, 156.75)
     place(scene, "vanity", 90.75, 229.625, yaw=180, scale=0.68)
-    scene.group = "mau/booth"
+    scene.group = "unit_2a/booth"
     # The desk's wall art is 30.5 inches east of its original pivot.
     place(scene, "office", 30.5 * 0.81, 317, yaw=180, scale=0.81)
     place(scene, "microphone", 86, 273)
-    group(scene, "mau/studio", "keys", "studio_wall", "six_string")
+    group(scene, "unit_2a/studio", "keys", "studio_wall", "six_string")
     place(scene, "greenrug", 174, 298, yaw=90, scale=0.69)
-    group(scene, "mau/signal", "combo")
+    group(scene, "unit_2a/signal", "combo")
 
 
 def garden(scene):

@@ -44,10 +44,10 @@ def device(label, x, y, height, rect, z=0):
 
 def gameplay():
     home, kitchen, garage = "start_zone", "zone_kitchen", "zone_garage"
-    garden, fer, mau, eddie = "zone_garden", "zone_fer", "zone_mau", "zone_eddie"
+    garden, unit_1b, unit_2a, unit_2b = "zone_garden", "zone_unit_1b", "zone_unit_2a", "zone_unit_2b"
     up = STOREY
     return {
-        "version": 2,
+        "version": 3,
         # Keep a full player width away from the reading light's fronds.
         "starts": [place(x, y, 90, 4) for x in (170, 198) for y in (280, 309)],
         "zones": [
@@ -84,20 +84,20 @@ def gameplay():
                 ],
             ),
             zone(
-                fer,
+                unit_1b,
                 [(-3, 0, -16, 275.5, 358, 176), (141.5, 358, -16, 275.5, 371.25, 176)],
                 [(47, 46, 270), (173, 115, 180), (157, 218, 90), (25, 274, 0)],
                 (DX, DY, 0),
             ),
             zone(
-                mau,
+                unit_2a,
                 [(0, 0, -16, 270.5, 350, 198)],
                 [(83, 112, 0), (135, 49, 270), (202, 221, 180), (84, 310, 90)],
                 (0, 0, up),
             ),
-            # Keep the entire fire escape in Eddie's zone right up to the shutter.
+            # Keep the entire fire escape in Unit 2B's zone right up to the shutter.
             zone(
-                eddie,
+                unit_2b,
                 [
                     (-3, 0, -16, 275.5, 358, 198),
                     (141.5, 358, -16, 275.5, 371.25, 198),
@@ -111,10 +111,10 @@ def gameplay():
             gate(home, kitchen, 750, 154, 335, 269.75, 337.5),
             gate(kitchen, garage, 1000, 269.75, 417, 275.75, 457),
             gate(home, garden, 1000, 139, 52, 181, 58, height=ENTRY_HEAD),
-            gate(garden, fer, 750, 446, -70, 452, -30),
-            gate(garden, mau, 1000, 162, -6, 206, 0, up),
-            gate(garden, eddie, 1250, 446, -70, 452, -30, up),
-            gate(eddie, garage, 0, 510, 347, 570, 353),
+            gate(garden, unit_1b, 750, 446, -70, 452, -30),
+            gate(garden, unit_2a, 1000, 162, -6, 206, 0, up),
+            gate(garden, unit_2b, 1250, 446, -70, 452, -30, up),
+            gate(unit_2b, garage, 0, 510, 347, 570, 353),
         ],
         "perks": {
             "quick_revive": place(22, 155, 0),
@@ -128,9 +128,9 @@ def gameplay():
         "box": place(DX + 225, DY + 17, 270, up),
         "quest": [
             device("Range timer", 133, 412, 62, (152, 396, 186, 431)),
-            device("Raul's TV", 129, 178, 69, (148, 159, 180, 197)),
-            device("Fer's radio", DX + 78, DY + 338, 55, (DX + 56, DY + 294, DX + 100, DY + 326)),
-            device("Mau's amp", 178, 327, 45, (156, 280, 201, 317), up),
-            device("Eddie's TV", DX + 127, DY + 238, 63, (DX + 90, DY + 220, DX + 117, DY + 256), up),
+            device("1A TV", 129, 178, 69, (148, 159, 180, 197)),
+            device("1B radio", DX + 78, DY + 338, 55, (DX + 56, DY + 294, DX + 100, DY + 326)),
+            device("2A amplifier", 178, 327, 45, (156, 280, 201, 317), up),
+            device("2B TV", DX + 127, DY + 238, 63, (DX + 90, DY + 220, DX + 117, DY + 256), up),
         ],
     }

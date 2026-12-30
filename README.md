@@ -1,17 +1,33 @@
-# Neighbors
+# Apartment Roulette
 
-Four apartments. One busted Wi-Fi network. Somebody ordered a fan and got a Death Machine.
+**Endless Black Ops III Zombies for one to four players.** Spawn in a furnished apartment and spin for a new event every round. One spin might turn the horde into half-health sprinters. Another might put a crown and a boss bar on a zombie. Survive long enough and up to three events can hit at once.
 
-**Neighbors** is an endless Black Ops III Zombies challenge for one to four players. You spawn together on Raul’s side of the courtyard. Every round the whole lobby gets a surprise. Every sixth round the black Labs get out.
+**Build status** — This repository contains the editable map source for `zm_neighbors`. An earlier Windows solo build reached round 15 with scripted wave clears, including Malik on rounds 6 and 12. The current wheel, new props, detailed interiors, daylight and revised Lab need a fresh native build and playtest. No game binaries or compiled maps are included.
 
-**`zm_neighbors` is editable Black Ops III Zombies map source.** A Windows solo test reached round 15, including both Malik waves on rounds 6 and 12. It used selected rolls and accelerated wave clears to check the timing. The new apartment art, Lab face, bonus timer, Cone Zone and Fetch still need a Windows build. Normal play uses shuffled rolls. Four-player co-op and survival balance still need playtesting. The repository contains no game binaries or compiled maps.
+## How it plays
+
+- **42 rolls** across Good, Mid, Bad, Rare and Legendary. All players see the same results. [Read the full list and odds](docs/ROLLS.md).
+- **Round one** always gives you something useful. From round 10, every fifth round gets two spins. From round 21, multiples of three get three spins instead.
+- **Malik rounds** come every six rounds. Black Labradors in orange collars replace the zombies. Grab the first tennis ball for 300 points each. The wheel keeps spinning, including a triple on round 30.
+- **Gold chips** pay everyone. Red chips spin up and explode. Watch for the X and move away.
+
+The escalating rolls take inspiration from [One Barrier Roulette V2](https://steamcommunity.com/sharedfiles/filedetails/?id=3587150505). The apartment complex, event scripts, roulette props and Lab are original work for this map.
+
+## Find your way around
 
 | Floor | West wing | East wing | Shared route |
 | --- | --- | --- | --- |
-| Ground | Raul’s apartment, kitchen and garage | Fer’s radio bench and plant room | Courtyard and main stairs |
-| Second | Mau’s recording studio | Eddie’s apartment and balcony | Gallery and fire escape |
+| Ground | 1A · Starting lounge, kitchen and garage | 1B · Radio bench and plant room | Courtyard and main stairs |
+| Second | 2A · Recording studio | 2B · Workstation and balcony | Gallery and fire escape |
 
-Raul’s and Eddie’s apartments use the measured Rooms plans and detailed furnishings, down to the lounge chair, blankets, glass coffee table and plants. The new neighbors share the same courtyard, daylight and warm finishes. Fer has a potting bench and a radio room. Mau has a home studio with a keyboard, guitar and amplifier. The four friends lend their names to the rooms and rolls. Player characters come from the local Zombies template.
+Go through the kitchen for garage power and Pack-a-Punch. Open the courtyard for Juggernog and the stairs. Quick Revive is in 1A, Speed Cola in 1B and Double Tap in 2B. The Mystery Box sits in the walk-in closet in 2B. Seven zones share 31 enemy spawn locations, six paid doors and two wall buys.
+
+<details>
+<summary>Optional balcony shortcut</summary>
+
+Turn on garage power. Connect the range timer, 1A TV, 1B radio, 2A amplifier and 2B TV in order. Any player can connect the next device. The shutter opens the way back from the fire escape into the garage.
+
+</details>
 
 ## Build the map
 
@@ -28,39 +44,6 @@ python3 tools/stage.py --check
 python3 tools/check_routes.py
 python3 -m unittest discover -s tests -v
 ```
-
-## House Rules
-
-One endless mode, one shared spin at the start of **every** round. No setup or story objectives are required. Round one always hands out something useful. The server draws from two shuffled decks with 24 cards between them. Solo has 22 because the two spacing dares need a teammate.
-
-| Roll | What to do |
-| --- | --- |
-| Raul’s Couch Change | Pocket 400 points each. |
-| Eddie Ordered a Fan | Grab the Death Machine delivery. |
-| Cone Zone | Zombies wear traffic cones. A headshot kill earns another 150 points. |
-| Malik Says Fetch | The first three kills drop tennis balls. Pick one up within 15 seconds for 300 points per active player. |
-| Tactical Teabag | Crouch to refill your magazine for 20 seconds. |
-| Fer’s on a Zoom Call | Crouch or go prone when the timer shows 1. |
-| Mau’s Bass Test | Hit the deck on 1. |
-| Rent’s Due | One kill pays for everyone. The clock waits until somebody has a clear shot. |
-| Emotional Support Bro | Get close to a teammate on 1. |
-
-**Dares** give you three six-second countdowns while the round lasts. Each success pays 100 points and tops up your equipped gun. Each miss costs up to 150 points. Downed players are skipped. Every fifth round stacks a treat and a dare. Timed bonuses keep a separate clock so you can track both effects.
-
-**MALIK** takes over rounds 6, 12, 18 and every six rounds after that. A pack of black Labradors in orange collars replaces the zombies for that wave. The first Lab drops a tennis ball, even without the Fetch card. You still spin. That means on round 30 you get the Labs and a double roll together.
-
-This challenge grew out of the per-round surprises in [One Barrier Roulette](https://steamcommunity.com/sharedfiles/filedetails/?id=3352256337) and [V2](https://steamcommunity.com/sharedfiles/filedetails/?id=3587150505). The apartments, cards, scripts and Lab are made for Neighbors.
-
-## Find your way around
-
-From Raul’s lounge, go through the kitchen for power and Pack-a-Punch in the garage. Buy the garden door for courtyard Juggernog and the stairs. Fer has Speed Cola. Eddie has Double Tap in the bedroom and the Mystery Box in his walk-in closet. There are seven zones, six paid doors, two wall buys and 31 shared spawn locations.
-
-<details>
-<summary>Optional Wi-Fi shortcut</summary>
-
-Turn on garage power. Reboot the kitchen range timer, Raul’s TV, Fer’s radio, Mau’s amp and Eddie’s TV in order. Any teammate can do the next step. The shutter opens the way back from Eddie’s fire escape into Raul’s garage.
-
-</details>
 
 ## Edit the source
 

@@ -24,12 +24,12 @@ function shell({ceiling, rooms, walls}) {
   };
 }
 const objects = Object.fromEntries(Object.entries(furnishing).map(([key,{x,y,rot,w,d,h}])=>[key,{x,y,rot,w,d,h}]));
-const raul = {
+const unit_1a = {
   ...shell(buildModel(spec)),
   fixtures: collision.fixtures.map(({h,elev,polys})=>({h,elev,polys})),
   pieces: collision.pieces.map(({x,y,rot,elev,body:{h,polys}},id)=>({id,x,y,rot,elev,h,polys})),
 };
-const eddie = { ...shell(neighbor), pieces: objects, chaise, fixtures };
-const out = {unit:"inch", corner, path, raul, eddie};
+const unit_2b = { ...shell(neighbor), pieces: objects, chaise, fixtures };
+const out = {unit:"inch", corner, path, unit_1a, unit_2b};
 const round = (_,v)=> typeof v === "number" ? Math.round(v*1000)/1000 : v;
 writeFileSync(new URL("../data/apartments.json",import.meta.url), JSON.stringify(out,round,2)+"\n");

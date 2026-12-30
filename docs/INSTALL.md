@@ -1,6 +1,6 @@
-# Build Neighbors in Black Ops III Mod Tools
+# Build Apartment Roulette in Black Ops III Mod Tools
 
-**Native status** — The base tools on Windows indexed the previous art pass, generated a ground navmesh, baked daylight and linked the English map. An accelerated solo match reached round 15. The revised interiors, lighting, Lab face, bonus timer, Cone Zone and Fetch have passed source checks and still need a native build. Full progression and multiplayer also need the [playtest checklist](#5-playtest-checklist).
+**Native status** — The base tools on Windows indexed the previous art pass, generated a ground navmesh, baked daylight and linked the English map. An accelerated solo match reached round 15. The current 42-event wheel, new interiors, lighting, Lab face and roulette models still need a native build. Full progression and multiplayer also need the [playtest checklist](#5-playtest-checklist).
 
 ## 1. Make the local template
 
@@ -53,12 +53,12 @@ py -3 tools/stage.py --bo3 "$BO3"
 
 `stage.py --check` reads the project alone. It checks gameplay bindings and converts the [editable source art](ART.md) to Mod Tools inputs in memory. No extra Python packages are required.
 
-This command performs a **read-only dry run** against the installation. It also checks the template structure, script hooks, zone entries and local prefab references, including the power switch and Mystery Box pair. Review the resolved paths. The stager replaces only the local map, server GSC and zone file. It also needs about 158 MiB for 251 new art files under the root. Leave extra space for the Mod Tools caches and build products.
+This command performs a **read-only dry run** against the installation. It also checks the template structure, script hooks, zone entries and local prefab references, including the power switch and Mystery Box pair. Review the resolved paths. The stager replaces only the local map, server GSC and zone file. It also needs about 160 MiB for 259 new art files under the root. Leave extra space for the Mod Tools caches and build products.
 
 | Destination | Contents |
 | --- | --- |
-| `model_export/zm_neighbors/` | 147 rigid furnishing and landscaping models, two roll props and one animated Lab in `.XMODEL_BIN` format |
-| `texture_assets/zm_neighbors/` | 100 color and normal maps in TIFF format |
+| `model_export/zm_neighbors/` | 147 rigid furnishing and landscaping models, six roll props and one animated Lab in `.XMODEL_BIN` format |
+| `texture_assets/zm_neighbors/` | 104 color and normal maps in TIFF format |
 | `source_data/zm_neighbors_props.gdt` | One asset table for the models, materials and images |
 
 A pre-existing file at a new destination stops staging. Keep other projects’ assets separate and check for conflicting `nb_*` asset names in APE. If the dry run succeeds and the paths are correct, apply the same plan.
@@ -72,9 +72,9 @@ Before installing, the stager saves all three originals and a SHA-256 manifest u
 **What changes**
 
 - The art map replaces the test room. Its daylight sky, color lookup, sun volume, lights and probes take precedence. Missing world and sun settings and supplemental atmospheric entities come from the local template. The stager removes the demo’s geometry, models, gameplay prefabs, spawners and triggers, then generates the new gameplay layer. The original art map alone cannot run Zombies.
-- The GSC preserves stock imports, `zm_usermap` startup, weapon handling and round management. The stager adds the seven [zone connections](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-zones.html), a [server-side roll](../gameplay/roulette.gsc) at each round start and an optional [Wi-Fi shortcut](../gameplay/circuit.gsc). The client CSC stays untouched.
+- The GSC preserves stock imports, `zm_usermap` startup, weapon handling and round management. The stager adds the seven [zone connections](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-zones.html), a [server-side roll](../gameplay/roulette.gsc) at each round start and an optional [balcony shortcut](../gameplay/circuit.gsc). The client CSC stays untouched.
 - The 31 ground risers use `find_flesh` and the template’s zombie factory settings. See [UGX’s spawner guide](https://wiki.ugx-mods.com/Modding/Black-Ops-3-Modtools/Mapping/Adding-Zombie-Spawners-Risers-and-Window-Barriers). Six purchases use [stock door handling](https://bo3explorer.zeroy.com/__zm__blockers_8gsc_source.html).
-- The [Malik script](../gameplay/malik.gsc) schedules the [stock dog controller](https://bo3explorer.zeroy.com/__zm__ai__dogs_8gsc.html) for every sixth round. One [dog factory](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-dog-rounds.html) serves 31 dog locations across the seven zones. The zone file gets explicit XModel dependencies for `nb_malik`, `nb_tennis_ball` and `nb_traffic_cone`. The linker includes the three runtime models and their textures.
+- The [Malik script](../gameplay/malik.gsc) schedules the [stock dog controller](https://bo3explorer.zeroy.com/__zm__ai__dogs_8gsc.html) for every sixth round. One [dog factory](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-dog-rounds.html) serves 31 dog locations across the seven zones. The zone file includes seven runtime models and their textures for the Lab, ball, cone, two chips, warning ring and crown.
 
 ## 3. Inspect the assets and level
 
@@ -104,7 +104,7 @@ py -3 tools/build_windows.py --bo3 "$BO3" --game "$Game" --apply
 
 The default is high lighting quality and English. For faster iteration use `--quick`. Use `--language` for another installed game language and repeat any `--prefabs` override used with the stager. If Radiant asks to save the generated map after exporting, choose **No**. Keep the window open until the linker finishes. Logs go in `build/native` in the source checkout. The helper checks the staged inputs, return codes, log errors, fresh map, navmesh, lighting and fastfile outputs, then compares the local package files by SHA-256. See the manual workflow below if a different tools version produces other filenames.
 
-With separate Steam directories, the helper verifies the new package before moving an existing recognized Neighbors copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
+With separate Steam directories, the helper verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
 
 The helper was tested with simulated build products. The underlying native tool commands ran in the earlier Windows playtest. After a successful install, skip to [Start a match](#start-a-match).
 
@@ -177,7 +177,7 @@ With Steam open, start a local match from PowerShell. If Steam asks about custom
 Start-Process -FilePath "$Game\BlackOps3.exe" -WorkingDirectory $Game -ArgumentList '+set fs_game zm_neighbors +devmap zm_neighbors'
 ```
 
-For a co-op test, first install the same build on each PC. Launch BO3 normally, open **Zombies → Private Game** and look for **Neighbors** or **zm_neighbors** in map selection. Invite the other players after selecting the map. [Treyarch’s guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) describes the separate map list and Mods menu. The local build has no Workshop download. Only the direct solo launch has been verified.
+For a co-op test, first install the same build on each PC. Launch BO3 normally, open **Zombies → Private Game** and look for **Apartment Roulette** or **zm_neighbors** in map selection. Invite the other players after selecting the map. [Treyarch’s guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) describes the separate map list and Mods menu. The local build has no Workshop download. Only the direct solo launch has been verified.
 
 The playable copy is independent of the staged source when the folders are separate. For manual updates, move the previous local `zm_neighbors` folder to a safe location outside `usermaps` and repeat the copy. To remove that copy, close BO3 and move only that local map folder out of `usermaps`. The [template restore](#restore-or-update) operates in the tools root.
 
@@ -187,19 +187,19 @@ The Windows test logged missing lookups for `cgmedia_zm_neighbors` and `vision/z
 
 ## 5. Playtest checklist
 
-In the solo timing test, the map ran its usual round controller with fixed card choices, invulnerability and scripted wave clears. The test confirmed the 400-point opening bonus, point deductions and rewards, the Death Machine, a Fer and Mau double roll on 5, Malik on 6 and 12, and regular zombies again on 13. These test controls are absent from the playable map. Use a normal run for balance, door interactions under pressure and player survival.
+An earlier Windows build ran with scripted wave clears. It reached round 15, including Malik on rounds 6 and 12. A separate test forced the six purchases, power and five circuit nodes. Scripted MR6 fire registered six Lab kills. The test skipped purchase debits and normal survival. The release scripts contain no automatic wave clears or invulnerability.
 
-Another solo test forced all six door triggers, activated power, completed the five Wi-Fi resets and confirmed the return route opened. It also registered six Lab kills with scripted MR6 fire. Forced door activation skips the debit, so verify purchases separately. On Rent’s Due, check that the countdown waits through the Lab spawn and one kill pays for everyone in co-op.
-
-1. **Solo start.** Spawn in Raul’s living room. Verify a helpful opening spin, Quick Revive, first wall buy, point awards, ammunition, round progression and safe first wave. Check the roulette HUD, points, power-up drops and the countdown on a dare. At round five expect a bonus plus a dare.
+1. **Solo start.** Spawn in the lounge of 1A. Verify a useful opening roll, Quick Revive, the first wall buy, score changes, ammunition and round progression. Expect one roll on round 5, doubles on 10, 15 and 20 and a triple on 21.
 2. **Progression.** Try both first purchases in separate matches. Check insufficient points, the exact debit, simultaneous purchase attempts, panel motion and two-way traversal. Verify that glass blocks movement before purchase, the whole three-panel partition retracts together and ground-floor doors stay clear of the apartments above. The [door table](markers.md) lists the costs.
 3. **AI.** Check zombies rise and chase in each occupied zone. Test both sides of every door, the undercroft, narrow bathroom entries, around the car and both stairs. Watch for stuck or invisible final zombies. Inspect the native navmesh where an actor stalls. The offline walkability approximation cannot certify AI pathing.
-4. **Machines.** Check the second wall buy, garden Juggernog, Fer’s Speed Cola, Eddie’s Double Tap, the Mystery Box inside Eddie’s walk-in closet, garage power and Pack-a-Punch. Confirm purchase/upgrade and re-buy behavior, validation of points and power, and a usable box throughout the match.
-5. **Optional shortcut.** Before power, verify resets and the fire escape are locked. After power, approach the wrong device and verify the clue. Reset the range timer, Raul’s TV, Fer’s radio, Mau’s amp and Eddie’s TV in sequence. The garage shutter should open once for everyone. The route must work both ways for players and zombies.
-6. **Malik.** Watch the transition from round five into six, then from six to seven. Check for the black Labs, the shared roll, pathing in each unlocked area, a final Max Ammo and a return to regular zombies. Repeat on twelve. Verify that round thirty stacks the double roll with the Lab wave.
+4. **Machines.** Check the second wall buy, garden Juggernog, Speed Cola in 1B, Double Tap and the closet Mystery Box in 2B, garage power and Pack-a-Punch. Confirm purchase/upgrade and re-buy behavior, validation of points and power, and a usable box throughout the match.
+5. **Optional shortcut.** Before power, verify resets and the fire escape are locked. After power, approach the wrong device and verify the clue. Reset the range timer, 1A TV, 1B radio, 2A amplifier and 2B TV in sequence. The garage shutter should open once for everyone. The route must work both ways for players and zombies.
+6. **Malik.** Watch the transition from round five into six, then from six to seven. Check for the black Labs, the shared roll, pathing in each unlocked area, a final Max Ammo and a return to regular zombies. Repeat on twelve. Verify that round thirty stacks the triple roll with the Lab wave.
 7. **Co-op.** Check four distinct spawns, revives, round respawns, teammates on different floors, a disconnect between resets and two players using the same device at once. Repeat without developer settings and confirm a new match resets all doors and devices.
 8. **Performance.** Profile the view across the gallery, through the windows and down the fire escape with a full wave. Check split models for pop-in, texture streaming, light and probe costs, and native visibility culling. Tune LODs and visibility against measured frame times.
-9. **Rolls.** Check that four timed bonuses show a 20-second timer, including when stacked with a six-second dare. On Cone Zone, shoot the head beneath the hat. Check +150 per headshot kill and normal hit detection. On Fetch, check three pickups, +300 per active teammate, blocked pickup through walls and expiration after 15 seconds or the end of the round. Ordinary Malik rounds get one ball. Check for stray props or HUD text in the following round.
+9. **Rolls.** Compare results to [the event list](ROLLS.md). Verify the team sees the same tier, title and tip. Check that two timed bonuses show independent clocks, that downed players are skipped and that nothing persists after round end except native effects and earned rewards or costs. Test a roll with an empty wallet and a nearly empty magazine.
+10. **Horde.** Check running speeds after risers emerge and a new zombie spawns mid-round. Check the crowned boss and health meter, stock hit detection under a cone, a headshot bonus and a normal attack. Verify Kingpin pays once and that dying in the last second of a wave cannot leak a bar or attachment.
+11. **Props.** Check balls and gold chips for shared awards, 15-second expiry and blocked collection through walls. Ordinary Malik rounds get one ball. Fetch increases that to three. Red chips should rise at players or kills. Check that the moving warning ring matches the flat-floor hit radius and that both floors and solid cover block the penalty. Test clustered Meltdown hits, Vortex movement on stairs and revives next to a hazard.
 
 ## Local alignment overrides
 

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "starts": [
     {
       "origin": [
@@ -264,7 +264,7 @@
       ]
     },
     {
-      "name": "zone_fer",
+      "name": "zone_unit_1b",
       "bounds": [
         [
           193.5,
@@ -319,7 +319,7 @@
       ]
     },
     {
-      "name": "zone_mau",
+      "name": "zone_unit_2a",
       "bounds": [
         [
           -480.0,
@@ -366,7 +366,7 @@
       ]
     },
     {
-      "name": "zone_eddie",
+      "name": "zone_unit_2b",
       "bounds": [
         [
           193.5,
@@ -503,7 +503,7 @@
     },
     {
       "from": "zone_garden",
-      "to": "zone_fer",
+      "to": "zone_unit_1b",
       "cost": 750,
       "bounds": [
         189.0,
@@ -524,7 +524,7 @@
     },
     {
       "from": "zone_garden",
-      "to": "zone_mau",
+      "to": "zone_unit_2a",
       "cost": 1000,
       "bounds": [
         -237.0,
@@ -545,7 +545,7 @@
     },
     {
       "from": "zone_garden",
-      "to": "zone_eddie",
+      "to": "zone_unit_2b",
       "cost": 1250,
       "bounds": [
         189.0,
@@ -565,7 +565,7 @@
       ]
     },
     {
-      "from": "zone_eddie",
+      "from": "zone_unit_2b",
       "to": "zone_garage",
       "cost": 0,
       "bounds": [
@@ -680,7 +680,7 @@
       ]
     },
     {
-      "label": "Raul's TV",
+      "label": "1A TV",
       "origin": [
         -286.5,
         -87.0,
@@ -696,7 +696,7 @@
       ]
     },
     {
-      "label": "Fer's radio",
+      "label": "1B radio",
       "origin": [
         315.0,
         -52.5,
@@ -712,7 +712,7 @@
       ]
     },
     {
-      "label": "Mau's amp",
+      "label": "2A amplifier",
       "origin": [
         -213.0,
         -310.5,
@@ -728,7 +728,7 @@
       ]
     },
     {
-      "label": "Eddie's TV",
+      "label": "2B TV",
       "origin": [
         388.5,
         97.5,

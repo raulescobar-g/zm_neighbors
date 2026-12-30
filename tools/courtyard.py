@@ -10,7 +10,7 @@ else:
 # Each segment records endpoints and clear apertures in local plan space.
 # A parked door also records the high-jamb hinge flag and opening direction.
 # The two new apartments share the structural grid with the measured homes.
-FER = [
+UNIT_1B = [
     (0, 0, 275.5, 0, [(178, 243, "window")]),
     (275.5, 0, 275.5, 371.25, [(269, 339, "window")]),
     (141.5, 371.25, 275.5, 371.25, []),
@@ -24,7 +24,7 @@ FER = [
     (145, 245, 145, 358, [(271, 322, "door")]),
     (0, 245, 145, 245, [(39, 97, "door")]),
 ]
-MAU = [
+UNIT_2A = [
     (0, 0, 270.5, 0, [(18, 77, "window"), (162, 206, "gate")]),
     (270.5, 0, 270.5, 350, [(124, 200, "window")]),
     (0, 350, 270.5, 350, [(33, 84, "window")]),
@@ -37,7 +37,7 @@ MAU = [
 
 
 def new_home(level, owner):
-    upper = owner == "mau"
+    upper = owner == "unit_2a"
     height = CEILING[owner]
     level.group = owner + "/shell"
     if upper:
@@ -61,14 +61,14 @@ def new_home(level, owner):
             level.add("ceiling", a, b, height, c, d, height + 12)
     for finish, a, b, c, d in floors:
         level.add(finish, a, b, -12, c, d, 0)
-    for i, (x, y, u, v, openings) in enumerate(MAU if upper else FER):
+    for i, (x, y, u, v, openings) in enumerate(UNIT_2A if upper else UNIT_1B):
         level.group = f"{owner}/wall {i}"
         horizontal = y == v
         outer = i < (4 if upper else 6)
         low, high, center = (x, u, y) if horizontal else (y, v, x)
         room = 0
         if outer:
-            # Fer's nursery returns at the west edge of the short rear bay.
+            # Unit 1B's nursery returns at the west edge of the short rear bay.
             room = 1 if center == 0 or (not upper and i == 3) else -1
             center -= 3 * room
             if horizontal:
@@ -88,7 +88,7 @@ def new_home(level, owner):
     if not upper:
         # Cover the ends of the radio-room partition on both sides and the
         # outside corner behind the shelves.
-        level.group = "fer/inside returns"
+        level.group = "unit_1b/inside returns"
         for y in (241.5, 247, 356.5):
             level.add("blue", 0, y, 0, 1.5, y + 1.5, height)
         level.add("trim", -9, 351, 0, -6.5, 364, height + 12)
@@ -256,7 +256,7 @@ def outdoors(level):
 
 
 def _rear_wing(level):
-    """The two-storey return seen over the garage from Eddie's balcony."""
+    """The two-storey return seen over the garage from Unit 2B's balcony."""
     level.group = "court/rear wing"
     wall = WallRun(level, True, 655, -1)
     wall.panel("limestone", 52, 868, -58, 120, -69, 0)
@@ -323,7 +323,7 @@ def roofs(level):
             level.add("steel", x + 1, t, 173, u - 1, t + 1, 185)
 
     level.group = "court/parapets"
-    # Eddie's balcony stays open to the sky.
+    # Unit 2B's balcony stays open to the sky.
     for x, y, u, v in ((-7, -7, 277.5, 357), (445, -190, 734.5, 109), (589, 109, 734.5, 196)):
         level.add("slab", x, y, 375, u, v, 379)
         for t in (x, u - 3):
@@ -335,7 +335,7 @@ def roofs(level):
             end = 589 if v == 109 and t > y else u
             level.add("brick", x + 3, t, 379, end - 3, t + 3, 396)
             level.add("steel", x + 3, t - 0.5, 396, end - 3, t + 3.5, 399)
-    # Roofs over the two single-storey runs beyond Mau's apartment.
+    # Roofs over the two single-storey runs beyond Unit 2A's apartment.
     level.add("slab", -6, 356, 174, 125, 389, 179)
     level.add("slab", 125, 356, 174, 591, 496, 179)
     level.add("slab", 276.5, 347, 174, 591, 356, 179)

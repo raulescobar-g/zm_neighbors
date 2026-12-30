@@ -83,7 +83,7 @@ def _sun(scene, source, target, stops, radius, cone, cut_on):
     _spot(scene, source, SUNLIGHT, stops, radius, cone, target=target, shadow=True, cut_on=cut_on)
 
 
-def _raul_lights(scene):
+def _unit_1a_lights(scene):
     # Shallow morning sunlight enters beneath the upper gallery. The sky
     # fill inside the glass still reaches the sofa behind the mullions.
     _sun(scene, (161, -72, 143), (245, 186, 24), 16.6, 572, 39, 96)
@@ -107,7 +107,7 @@ def _raul_lights(scene):
             if (room == "garage" and index not in (0, 3, 4, 7, 8)) or (room == "hall" and index == 1):
                 continue
             shadow = room == "kitchen" and index in (0, 3)
-            _spot(scene, (x, y, level.CEILING["raul"] - 3), WHITE, power, shadow=shadow)
+            _spot(scene, (x, y, level.CEILING["unit_1a"] - 3), WHITE, power, shadow=shadow)
 
     # Linear pendant over the island and under-cabinet task lights
     # angled toward the backsplash.
@@ -116,8 +116,8 @@ def _raul_lights(scene):
         _spot(scene, (145, y, 77), PENDANT, 8.5, 71, 115, target=(137, y, 54), cut_on=3)
 
 
-def _eddie_lights(scene):
-    # Eddie faces the opposite direction. The steeper sun comes through
+def _unit_2b_lights(scene):
+    # Unit 2B faces the opposite direction. The steeper sun comes through
     # the open balcony door and the bedroom's south window.
     _sun(scene, (58, 356, 155), (113, 236, 20), 15.2, 355, 45, 52)
     _sun(scene, (171, 438, 166.5), (227, 312, 32), 15.2, 361, 41, 52)
@@ -126,7 +126,7 @@ def _eddie_lights(scene):
     for x, y in ((70, 197), (208, 290)):
         _spot(scene, (x, y, 130), WHITE, 12.2, 249, 127, shadow=True)
     for x, y in level.FLUSH_MOUNTS:
-        _spot(scene, (x, y, level.CEILING["eddie"] - 7), WHITE, 12.3, 239, 125)
+        _spot(scene, (x, y, level.CEILING["unit_2b"] - 7), WHITE, 12.3, 239, 125)
     # The adjustable kitchen track lights the sink, stove and breakfast bar.
     for x, u, v, shadow in ((36, 32, 14, False), (66.5, 70, 90, True), (112.25, 102, 19, False)):
         _spot(scene, (x, 52, 160), PENDANT, 12.1, 208, 76, target=(u, v, 54), shadow=shadow)
@@ -134,7 +134,7 @@ def _eddie_lights(scene):
 
 def _neighbors_lights(scene, name):
     ceiling = level.CEILING[name]
-    if name == "fer":
+    if name == "unit_1b":
         windows = [(181, 40), (26, 286)]
         fixtures = [(66, 61, True), (240, 189, False), (204, 295, False)]
         globe = (65, 200)
@@ -156,7 +156,7 @@ def _neighbors_lights(scene, name):
 # The box sides follow the walls or meet in open plan space. A single probe
 # for the entire living room would reflect the patio in the office monitors.
 PROBES = {
-    "raul": [
+    "unit_1a": [
         (69, 78, 80, (0, 0, 124, 123)),
         (99, 162, 79, (0, 123, 124, 188)),
         (49, 235, 84, (0, 188, 78, 300)),
@@ -169,7 +169,7 @@ PROBES = {
         (174, 385, 87, (124, 337, 273, 490)),
         (366, 406, 90, (273, 353, 585, 490)),
     ],
-    "eddie": [
+    "unit_2b": [
         (78, 61, 69, (0, 0, 149, 105)),
         (67, 147, 74, (0, 105, 149, 157)),
         (82, 201, 80, (0, 157, 139, 237)),
@@ -180,12 +180,12 @@ PROBES = {
         (181, 248, 83, (139, 203, 276, 283)),
         (223, 318, 72, (141, 283, 276, 371)),
     ],
-    "fer": [
+    "unit_1b": [
         (124, 118, 75, (0, 0, 151, 245)),
         (174, 103, 75, (151, 0, 275, 245)),
         (83, 282, 75, (0, 245, 275, 358)),
     ],
-    "mau": [
+    "unit_2a": [
         (79, 93, 75, (0, 0, 106, 241)),
         (190, 100, 75, (106, 0, 270, 241)),
         (145, 298, 75, (0, 241, 270, 350)),
@@ -195,10 +195,10 @@ PROBES = {
 
 def light_home(scene, name):
     scene.group = name + "/lighting"
-    if name == "raul":
-        _raul_lights(scene)
-    elif name == "eddie":
-        _eddie_lights(scene)
+    if name == "unit_1a":
+        _unit_1a_lights(scene)
+    elif name == "unit_2b":
+        _unit_2b_lights(scene)
     else:
         _neighbors_lights(scene, name)
     for x, y, z, footprint in PROBES[name]:
@@ -253,13 +253,13 @@ def wayfinding(scene):
 def build_level():
     scene = level.Level()
     for name, location in [
-        ("raul", (0, 0, 0)),
-        ("fer", (level.DX, level.DY, 0)),
-        ("mau", (0, 0, level.STOREY)),
-        ("eddie", (level.DX, level.DY, level.STOREY)),
+        ("unit_1a", (0, 0, 0)),
+        ("unit_1b", (level.DX, level.DY, 0)),
+        ("unit_2a", (0, 0, level.STOREY)),
+        ("unit_2b", (level.DX, level.DY, level.STOREY)),
     ]:
         with scene.at(*location):
-            if name in ("raul", "eddie"):
+            if name in ("unit_1a", "unit_2b"):
                 level.architecture(scene, name)
             else:
                 courtyard.new_home(scene, name)

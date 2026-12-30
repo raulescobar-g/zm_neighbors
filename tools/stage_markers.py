@@ -19,10 +19,10 @@ LINKS = {
     ("start_zone", "zone_kitchen"): "kitchen",
     ("zone_kitchen", "zone_garage"): "garage",
     ("start_zone", "zone_garden"): "garden",
-    ("zone_garden", "zone_fer"): "fer",
-    ("zone_garden", "zone_mau"): "mau",
-    ("zone_garden", "zone_eddie"): "eddie",
-    ("zone_eddie", "zone_garage"): "return",
+    ("zone_garden", "zone_unit_1b"): "unit_1b",
+    ("zone_garden", "zone_unit_2a"): "unit_2a",
+    ("zone_garden", "zone_unit_2b"): "unit_2b",
+    ("zone_unit_2b", "zone_garage"): "return",
 }
 ZONES = {name for pair in LINKS for name in pair}
 PERKS = ("quick_revive", "juggernog", "speed_cola", "double_tap")
@@ -108,8 +108,8 @@ def validate(data: dict) -> None:
         {"version", "starts", "zones", "doors", "wallbuys", "perks", "power", "box", "pap", "quest"},
         "gameplay",
     )
-    if type(data["version"]) is not int or data["version"] != 2:
-        raise ValueError("Expected version 2 markers. See docs/markers.md.")
+    if type(data["version"]) is not int or data["version"] != 3:
+        raise ValueError("Expected version 3 markers. See docs/markers.md.")
 
     zones = {}
     feet = {}
@@ -177,13 +177,13 @@ def validate(data: dict) -> None:
         expected = {
             "quick_revive": "start_zone",
             "juggernog": "zone_garden",
-            "speed_cola": "zone_fer",
-            "double_tap": "zone_eddie",
+            "speed_cola": "zone_unit_1b",
+            "double_tap": "zone_unit_2b",
             "wallbuy_1": "start_zone",
             "wallbuy_2": "zone_garden",
             "power": "zone_garage",
             "pap": "zone_garage",
-            "box": "zone_eddie",
+            "box": "zone_unit_2b",
         }[role]
         if not _inside(point, zones[expected]):
             raise ValueError(f"{role} lies outside {expected}")
@@ -251,7 +251,7 @@ def door_brushes(key, bounds):
         return iwmap.box(rect, material, key=prefix + label)
 
     if key == "garden":
-        # Raul's full-height patio glass has a 4.5-inch frame and 8-inch
+        # Unit 1A's full-height patio glass has a 4.5-inch frame and 8-inch
         # kick. Keep even the lock in the panel so it retracts with the door.
         rim = min(6.75, width / 5)
         latch = low + rim

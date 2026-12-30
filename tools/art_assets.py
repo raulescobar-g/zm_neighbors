@@ -503,7 +503,7 @@ def convert(project: Path, art):
     for name, obj, image, spec in roll_props.assets():
         paint = name + "_paint"
         if name in models or paint in images or paint in materials:
-            raise ValueError(f"Reserved House Rules asset name: {name}")
+            raise ValueError(f"Reserved roulette asset name: {name}")
         _check_tiff(paint, image)
         binary, slots, _ = xmodel(obj, name, {paint})
         files[f"{MODELS}/{name}.XMODEL_BIN"] = binary

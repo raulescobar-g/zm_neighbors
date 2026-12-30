@@ -1,4 +1,4 @@
-// Neighbors / Optional Wi-Fi shortcut
+// Optional power circuit for the balcony shortcut
 // Appended to the locally generated map GSC. One server thread owns the
 // circuit, so two players operating the same device can't skip a step.
 function neighbors_circuit()
@@ -17,29 +17,28 @@ function neighbors_circuit()
     foreach ( lock in locks )
     {
         lock SetCursorHint( "HINT_NOICON" );
-        lock SetHintString( "Wi-Fi's out. Flip the breaker in the garage." );
+        lock SetHintString( "Shortcut locked  /  Turn on garage power" );
     }
     foreach ( device in devices )
     {
         device SetCursorHint( "HINT_NOICON" );
-        device SetHintString( "No bars. Garage breaker first." );
+        device SetHintString( "Requires garage power" );
     }
 
     level flag::wait_till( "power_on" );
-    IPrintLn( "Wi-Fi side quest unlocked. Unplug the kitchen timer." );
 
     device_count = devices.size;
     for ( step = 0; step < device_count; step++ )
     {
         active = devices[step];
-        clue = "Reboot " + active.script_string + " next.";
+        clue = "Next circuit node  /  " + active.script_string;
         foreach ( lock in locks )
-            lock SetHintString( "Balcony locked. " + clue );
+            lock SetHintString( "Shortcut locked  /  " + clue );
         for ( other = step + 1; other < device_count; other++ )
         {
             devices[other] SetHintString( clue );
         }
-        active SetHintString( "Hold [{+activate}] to reboot " + active.script_string );
+        active SetHintString( "Hold [{+activate}] to connect " + active.script_string );
         while ( true )
         {
             active waittill( "trigger", operator_player );
@@ -52,7 +51,7 @@ function neighbors_circuit()
         active Delete();
         if ( step + 1 < device_count )
         {
-            IPrintLn( "Still buffering. Next up: " + devices[step + 1].script_string );
+            IPrintLn( "Next circuit node  /  " + devices[step + 1].script_string );
         }
     }
 
@@ -62,7 +61,7 @@ function neighbors_circuit()
     shutter NotSolid();
     shutter ConnectPaths();
     level flag::set( "nb_open_return" );
-    IPrintLnBold( "Full bars! Eddie's balcony shortcut is open." );
+    IPrintLn( "Balcony shortcut open" );
     shutter MoveTo( shutter.origin + shutter.script_vector, 0.8, 0.15, 0.15 );
     shutter waittill( "movedone" );
     shutter Delete();
@@ -77,9 +76,9 @@ function nb_door_labels()
     names["nb_open_kitchen"] = "Kitchen";
     names["nb_open_garage"] = "Garage";
     names["nb_open_garden"] = "Courtyard";
-    names["nb_open_fer"] = "Fer's place";
-    names["nb_open_mau"] = "Mau's place";
-    names["nb_open_eddie"] = "Eddie's place";
+    names["nb_open_unit_1b"] = "Unit 1B";
+    names["nb_open_unit_2a"] = "Unit 2A";
+    names["nb_open_unit_2b"] = "Unit 2B";
     foreach ( door in GetEntArray( "zombie_door", "targetname" ) )
     {
         if ( IsDefined( door.script_flag ) && IsDefined( names[door.script_flag] ) )

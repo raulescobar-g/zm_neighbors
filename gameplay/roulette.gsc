@@ -1,128 +1,167 @@
-// Neighbors / House Rules. One server owns both shuffled decks. Everyone
-// sees the same roll, even if the party splits up across the two floors.
+// Apartment Roulette. The server draws once for the whole lobby.
+// The installed Zombies scripts still own every wave, respawn and game over.
 function neighbors_roulette()
 {
     level endon( "end_game" );
-    treats = nb_treats();
-    dares = nb_dares();
+    wheel = nb_wheel();
     board = nb_board();
     level thread nb_remove_board( board );
-    streak = 0;
-
+    previous = [];
     while ( true )
     {
         level waittill( "start_of_round" );
         number = level.round_number;
         nb_book_malik( number );
-
-        gift = undefined;
-        dare = undefined;
-        if ( number % 5 == 0 )
-        {
-            gift = nb_draw( treats, false );
-            dare = nb_draw( dares, false );
-        }
-        else if ( number == 1 || streak >= 2 || ( streak > -2 && RandomInt( 2 ) == 0 ) )
-        {
-            gift = nb_draw( treats, number == 1 );
-        }
-        else
-        {
-            dare = nb_draw( dares, false );
-        }
-
-        if ( IsDefined( gift ) && IsDefined( dare ) )
-            streak = 0;
-        else if ( IsDefined( dare ) )
-            streak = Max( 0, streak ) + 1;
-        else
-            streak = Min( 0, streak ) - 1;
-
-        level thread nb_roll( board, treats, dares, gift, dare, number % 6 == 0 );
+        spins = nb_spin( wheel, number, nb_players().size, previous );
+        level thread nb_roll( board, wheel, spins, number % 6 == 0 );
+        previous = spins;
         level waittill( "end_of_round" );
         nb_hide( board );
     }
 }
 
-function nb_deck()
+function nb_event( wheel, tier, key, family, mode, title, tip )
 {
-    deck = SpawnStruct();
-    deck.cards = [];
-    deck.left = 0;
-    deck.previous = "";
-    return deck;
+    entry = SpawnStruct();
+    entry.tier = tier;
+    entry.key = key;
+    entry.family = family;
+    entry.mode = mode;
+    entry.title = title;
+    entry.tip = tip;
+    wheel.events[wheel.events.size] = entry;
 }
 
-function nb_card( deck, key, title, tip )
+function nb_wheel()
 {
-    card = SpawnStruct();
-    card.key = key;
-    card.title = title;
-    card.tip = tip;
-    deck.cards[deck.cards.size] = card;
+    wheel = SpawnStruct();
+    wheel.events = [];
+    nb_event( wheel, "GOOD", "cash", "wallet", "start", "CASH DROP", "+500 points each" );
+    nb_event( wheel, "GOOD", "double_points", "supply", "start", "DOUBLE POINTS", "Double Points drop" );
+    nb_event( wheel, "GOOD", "bottomless", "mag", "start", "INFINITE MAG", "No reloads for 20s" );
+    nb_event( wheel, "GOOD", "bounty", "kills", "start", "BOUNTY", "+100 per kill for 20s" );
+    nb_event( wheel, "GOOD", "full_ammo", "supply", "all", "MAX AMMO", "Max Ammo drop" );
+    nb_event( wheel, "GOOD", "reload", "mag", "all", "KILL CLIP", "Kills refill your magazine" );
+    nb_event( wheel, "GOOD", "leech", "kills", "all", "VAMPIRE", "Kills heal 35 HP" );
+    nb_event( wheel, "GOOD", "crawl", "horde", "zm", "SLOW LANE", "Walkers only" );
+    nb_event( wheel, "GOOD", "brittle", "horde", "zm", "PAPER THIN", "Half zombie health" );
+    nb_event( wheel, "GOOD", "cones", "horde", "zm", "CONE HEADS", "Headshot kills pay +150" );
+    nb_event( wheel, "GOOD", "fetch", "loot", "all", "FETCH", "3 balls worth +300 each" );
+    nb_event( wheel, "GOOD", "pool", "kills", "coop", "SPLIT POT", "Every kill pays everyone +50" );
+
+    nb_event( wheel, "MID", "coin", "wallet", "all", "RED OR BLACK", "Everyone gets +500 or -250" );
+    nb_event( wheel, "MID", "mag_spin", "mag", "all", "MAG ROULETTE", "Random clip every 6s for 20s" );
+    nb_event( wheel, "MID", "glass", "horde", "zm", "GLASS CANNONS", "Sprinters with half health" );
+    nb_event( wheel, "MID", "tanks", "horde", "zm", "HEAVYWEIGHTS", "Walkers with double health" );
+    nb_event( wheel, "MID", "skulls", "kills", "zm", "HEAD HUNTER", "Headshot +250, other kill -50" );
+    nb_event( wheel, "MID", "close", "kills", "all", "POINT BLANK", "Close kill +250, distant -25" );
+    nb_event( wheel, "MID", "case", "supply", "all", "BLIND BOX", "Pay up to 300 for a wild drop" );
+    nb_event( wheel, "MID", "split", "loot", "all", "PICK A CHIP", "Gold pays, red explodes" );
+
+    nb_event( wheel, "BAD", "sprint", "horde", "zm", "RUSH HOUR", "All zombies sprint" );
+    nb_event( wheel, "BAD", "armor", "horde", "zm", "ARMORED", "75% more zombie health" );
+    nb_event( wheel, "BAD", "regen", "horde", "zm", "UNDEAD AGAIN", "Zombies heal every 3s" );
+    nb_event( wheel, "BAD", "tiny", "mag", "all", "FUN SIZE", "3-round mags for 20s" );
+    nb_event( wheel, "BAD", "drought", "mag", "all", "AMMO CUT", "Lose half your reserve ammo" );
+    nb_event( wheel, "BAD", "bust", "wallet", "all", "BUST", "Lose 25%, up to 1500 points" );
+    nb_event( wheel, "BAD", "marked", "hazard", "all", "CARPET BOMB", "Get outside the red rings" );
+    nb_event( wheel, "BAD", "mines", "loot", "all", "LAST LAUGH", "Kills leave 6 red mines" );
+    nb_event( wheel, "BAD", "tax", "kills", "all", "KILL TAX", "First 10 kills cost 60 each" );
+
+    nb_event( wheel, "RARE", "minigun", "supply", "all", "DEATH MACHINE", "Death Machine drop" );
+    nb_event( wheel, "RARE", "insta_kill", "supply", "all", "INSTA-KILL", "Insta-Kill drop" );
+    nb_event( wheel, "RARE", "perk", "perk", "all", "ON THE HOUSE", "Free random perk or +1500" );
+    nb_event( wheel, "RARE", "shower", "supply", "all", "LOOT PINATA", "4 kills, 4 power-ups" );
+    nb_event( wheel, "RARE", "blitz", "horde", "zm", "TURBO HORDE", "Super sprinters" );
+    nb_event( wheel, "RARE", "switch", "horde", "zm", "TRAFFIC LIGHT", "Walk and sprint swap every 5s" );
+    nb_event( wheel, "RARE", "rush", "loot", "all", "GOLD RUSH", "6 gold chips worth +500 each" );
+    nb_event( wheel, "RARE", "vortex", "hazard", "all", "VORTEX", "Escape the pull of red chips" );
+
+    nb_event( wheel, "LEGENDARY", "jackpot", "wallet", "all", "JACKPOT", "+7777 points each" );
+    nb_event( wheel, "LEGENDARY", "king", "horde", "zm", "KINGPIN", "Kill the crowned boss for loot" );
+    nb_event( wheel, "LEGENDARY", "chain", "kills", "all", "CHAIN REACTION", "Kills halve nearby enemy HP" );
+    nb_event( wheel, "LEGENDARY", "rain", "hazard", "all", "MELTDOWN", "Red chip storms on everyone" );
+    nb_event( wheel, "LEGENDARY", "arsenal", "supply", "all", "FULL SEND", "Max Ammo, 2x and Death Machine" );
+    return wheel;
 }
 
-function nb_treats()
+function nb_count( number )
 {
-    deck = nb_deck();
-    // The first four also work with a fresh MR6 and an empty wallet.
-    nb_card( deck, "couch", "RAUL'S COUCH CHANGE", "+400 each. Check the cushions." );
-    nb_card( deck, "bottomless", "RELOAD BUTTON BROKE", "Bottomless mags for 20 seconds." );
-    nb_card( deck, "double_points", "UNPAID INTERNSHIP", "Just kidding. Double Points!" );
-    nb_card( deck, "tips", "TIPPING GOT OUT OF HAND", "+100 for every kill for 20 seconds." );
-    nb_card( deck, "minigun", "EDDIE ORDERED A FAN", "They delivered a Death Machine." );
-    nb_card( deck, "insta_kill", "THEY'RE ONE SHOT BRO", "Actually true this time. Insta-Kill!" );
-    nb_card( deck, "full_ammo", "FER HIT RESTOCK", "Max Ammo. Even for the hoarders." );
-    nb_card( deck, "squat", "TACTICAL TEABAG", "Crouch to refill your mag for 20s." );
-    nb_card( deck, "split", "GROUP PROJECT", "One gets a kill. Everyone gets +50." );
-    nb_card( deck, "deposit", "DEPOSIT REFUNDED?!", "+1000 each and a Max Ammo." );
-    nb_card( deck, "cones", "CONE ZONE", "Headshots pay an extra 150 points." );
-    nb_card( deck, "fetch", "MALIK SAYS FETCH", "Grab the tennis balls. +300 each!" );
-    return deck;
+    if ( number >= 20 && number % 3 == 0 )
+        return 3;
+    if ( number >= 10 && number % 5 == 0 )
+        return 2;
+    return 1;
 }
 
-function nb_dares()
+function nb_tier( roll )
 {
-    deck = nb_deck();
-    nb_card( deck, "lava", "FLOOR IS LAVA", "Jump on 1" );
-    nb_card( deck, "quiet", "FER'S ON A ZOOM CALL", "Crouch or go prone on 1" );
-    nb_card( deck, "bass", "MAU'S BASS TEST", "Go prone on 1" );
-    nb_card( deck, "freeze", "BRO IS BUFFERING", "Stay still for all of 1" );
-    nb_card( deck, "ceiling", "WHO TOUCHED THE AC?", "Look at the ceiling on 1" );
-    nb_card( deck, "shoes", "WHAT ARE THOSE?!", "Look at your shoes on 1" );
-    nb_card( deck, "run", "TOUCH GRASS", "Move a sofa length away by 1" );
-    nb_card( deck, "rent", "RENT'S DUE", "One kill pays rent for everybody" );
-    nb_card( deck, "stomp", "THE UPSTAIRS NEIGHBOR", "Jump twice before time runs out" );
-    nb_card( deck, "shuffle", "GROUP CHAT SAYS", "New dare each countdown" );
-    nb_card( deck, "close", "EMOTIONAL SUPPORT BRO", "Get close to a teammate on 1" );
-    nb_card( deck, "far", "PERSONAL SPACE PLS", "Spread out from teammates on 1" );
-    return deck;
+    if ( roll < 32 )
+        return "GOOD";
+    if ( roll < 58 )
+        return "MID";
+    if ( roll < 86 )
+        return "BAD";
+    if ( roll < 97 )
+        return "RARE";
+    return "LEGENDARY";
 }
 
-function nb_draw( deck, opening )
+function nb_eligible( entry, number, players, previous, spins )
 {
-    // Draw without replacement. The selected card goes behind the divider.
-    // Discard co-op cards when alone, including after a disconnect.
-    while ( true )
+    if ( number == 1 && entry.mode != "start" )
+        return false;
+    if ( entry.mode == "zm" && number % 6 == 0 )
+        return false;
+    if ( entry.mode == "coop" && players < 2 )
+        return false;
+    foreach ( last in previous )
     {
-        if ( deck.left == 0 )
-            deck.left = deck.cards.size;
-        pick = RandomInt( deck.left );
-        if ( opening )
-            pick = RandomInt( 4 );
-        card = deck.cards[pick];
-        deck.left--;
-        deck.cards[pick] = deck.cards[deck.left];
-        deck.cards[deck.left] = card;
-        if ( card.key == deck.previous )
-            continue;
-        if ( card.key == "cones" && level.round_number % 6 == 0 )
-            continue;
-        if ( ( card.key == "close" || card.key == "far" ) && nb_players().size < 2 )
-            continue;
-        deck.previous = card.key;
-        return card;
+        if ( entry.key == last.key )
+            return false;
     }
+    foreach ( other in spins )
+    {
+        if ( entry.family == other.family )
+            return false;
+        // Avoid erasing the enemy modifiers with a guaranteed power-up.
+        if ( ( entry.family == "horde" && other.family == "supply" ) ||
+             ( entry.family == "supply" && other.family == "horde" ) )
+            return false;
+        if ( ( entry.key == "king" && other.key == "chain" ) ||
+             ( entry.key == "chain" && other.key == "king" ) )
+            return false;
+        if ( ( entry.family == "loot" && other.family == "hazard" ) ||
+             ( entry.family == "hazard" && other.family == "loot" ) )
+            return false;
+    }
+    return true;
+}
+
+// Filter before drawing. Even if a particular tier has no legal entries
+// left on a triple, the draw finishes in one pass without a reroll loop.
+function nb_spin( wheel, number, players, previous )
+{
+    spins = [];
+    count = nb_count( number );
+    for ( slot = 0; slot < count; slot++ )
+    {
+        tier = nb_tier( RandomInt( 100 ) );
+        legal = [];
+        preferred = [];
+        foreach ( entry in wheel.events )
+        {
+            if ( !nb_eligible( entry, number, players, previous, spins ) )
+                continue;
+            legal[legal.size] = entry;
+            if ( entry.tier == tier )
+                preferred[preferred.size] = entry;
+        }
+        if ( !preferred.size )
+            preferred = legal;
+        spins[slot] = preferred[RandomInt( preferred.size )];
+    }
+    return spins;
 }
 
 function nb_players()
@@ -136,9 +175,9 @@ function nb_players()
     return alive;
 }
 
-// A fixed pool of server HUD elements, even on long runs. Only predefined
-// strings go through SetText. The countdown uses the numeric HUD channel.
-function nb_item( x, y, size, layer )
+// Allocate the reels once. Text comes from the fixed catalog. Clocks and
+// the boss meter use numeric channels, even in a very long match.
+function nb_item( board, y, size, layer )
 {
     item = NewHudElem();
     item.horzAlign = "center";
@@ -147,176 +186,190 @@ function nb_item( x, y, size, layer )
     item.alignY = "middle";
     item.font = "default";
     item.fontScale = size;
-    item.x = x;
+    item.x = 0;
     item.y = y;
     item.sort = layer;
     item.foreground = true;
     item.archived = false;
     item.hideWhenInMenu = true;
     item.alpha = 0;
+    board.parts[board.parts.size] = item;
     return item;
 }
 
 function nb_board()
 {
     board = SpawnStruct();
-    board.panel = nb_item( 0, 43, 1, 1 );
-    board.panel SetShader( "white", 266, 56 );
-    board.panel.color = ( 0.015, 0.02, 0.04 );
-    board.line = nb_item( 0, 15, 1, 2 );
-    board.line SetShader( "white", 266, 2 );
-    board.kicker = nb_item( 0, 25, 1, 3 );
-    board.title = nb_item( 0, 42, 1.55, 3 );
-    board.tip = nb_item( 0, 60, 1.08, 3 );
-    board.clock = nb_item( 116, 41, 1.7, 4 );
-    board.strip = nb_item( 0, 24, 1, 1 );
-    board.strip SetShader( "white", 192, 17 );
-    board.strip.color = board.panel.color;
-    board.perk_name = nb_item( -8, 24, 1, 3 );
-    board.seconds = nb_item( 116, 41, 1.25, 4 );
+    board.parts = [];
+    board.reels = [];
+    for ( slot = 0; slot < 3; slot++ )
+    {
+        reel = SpawnStruct();
+        reel.panel = nb_item( board, 47, 1, 1 );
+        reel.panel.color = ( 0.012, 0.015, 0.026 );
+        reel.line = nb_item( board, 21, 1, 2 );
+        reel.line SetShader( "white", 184, 2 );
+        reel.tier = nb_item( board, 32, 1, 3 );
+        reel.title = nb_item( board, 48, 1.65, 3 );
+        reel.tip = nb_item( board, 64, 1.12, 3 );
+        reel.seconds = nb_item( board, 26, 1.12, 4 );
+        board.reels[slot] = reel;
+    }
+    board.banner = nb_item( board, 12, 1, 1 );
+    board.banner.color = ( 0.012, 0.015, 0.026 );
+    board.header = nb_item( board, 12, 1.05, 3 );
+    board.header.color = ( 1, 0.91, 0.51 );
+    board.rail = nb_item( board, 54, 1, 2 );
+    board.rail.color = ( 0.07, 0.04, 0.02 );
+    board.rail SetShader( "white", 182, 6 );
+    board.life = nb_item( board, 54, 1, 3 );
+    board.life.alignX = "left";
+    board.life.x = -90;
+    board.life.color = ( 1, 0.68, 0.08 );
     return board;
-}
-
-function nb_hide_card( board )
-{
-    board.panel.alpha = 0;
-    board.line.alpha = 0;
-    board.kicker.alpha = 0;
-    board.title.alpha = 0;
-    board.tip.alpha = 0;
-    board.clock.alpha = 0;
-}
-
-function nb_hide_timer( board )
-{
-    board.strip.alpha = 0;
-    board.perk_name.alpha = 0;
-    board.seconds.alpha = 0;
 }
 
 function nb_hide( board )
 {
-    nb_hide_card( board );
-    nb_hide_timer( board );
+    foreach ( item in board.parts )
+        item.alpha = 0;
 }
 
 function nb_remove_board( board )
 {
     level waittill( "end_game" );
-    board.panel Destroy();
-    board.line Destroy();
-    board.kicker Destroy();
-    board.title Destroy();
-    board.tip Destroy();
-    board.clock Destroy();
-    board.strip Destroy();
-    board.perk_name Destroy();
-    board.seconds Destroy();
+    foreach ( item in board.parts )
+        item Destroy();
 }
 
-function nb_roll( board, treats, dares, gift, dare, malik )
+function nb_color( tier )
+{
+    if ( tier == "GOOD" )
+        return ( 0.30, 1, 0.54 );
+    if ( tier == "BAD" )
+        return ( 1, 0.29, 0.25 );
+    if ( tier == "RARE" )
+        return ( 0.73, 0.5, 1 );
+    if ( tier == "LEGENDARY" )
+        return ( 1, 0.79, 0.18 );
+    return ( 0.53, 0.84, 1 );
+}
+
+function nb_header( count, malik )
+{
+    if ( malik )
+    {
+        if ( count == 3 )
+            return "MALIK     /     TRIPLE ROLL";
+        return "MALIK     /     ROULETTE";
+    }
+    if ( count == 3 )
+        return "TRIPLE ROLL";
+    if ( count == 2 )
+        return "DOUBLE ROLL";
+    return "ROULETTE";
+}
+
+function nb_face( reel, entry )
+{
+    tint = nb_color( entry.tier );
+    reel.line.color = tint;
+    reel.tier.color = tint;
+    reel.tier SetText( entry.tier );
+    reel.title SetText( entry.title );
+}
+
+function nb_roll( board, wheel, spins, malik )
 {
     level endon( "end_game" );
     level endon( "end_of_round" );
-    // One fetch on a Lab wave. The card upgrades that to three and can
-    // also put the balls in play on a regular zombie wave.
-    if ( IsDefined( gift ) && gift.key == "fetch" )
-        level thread nb_fetch( 3 );
-    else if ( malik )
-        level thread nb_fetch( 1 );
-    green = ( 0.34, 1, 0.72 );
-    orange = ( 1, 0.58, 0.21 );
-    gold = ( 1, 0.83, 0.26 );
-    board.panel.alpha = 0.83;
-    board.line.alpha = 1;
-    board.line.color = gold;
-    board.kicker.color = gold;
-    board.kicker.alpha = 1;
-    board.title.alpha = 1;
-    board.tip.alpha = 1;
-    board.tip SetText( "Everybody gets the same roll" );
-    if ( malik && IsDefined( gift ) && IsDefined( dare ) )
-        board.kicker SetText( "MALIK ROUND    /    DOUBLE TROUBLE" );
-    else if ( malik )
-        board.kicker SetText( "MALIK ROUND    /    WHO LET HIM OUT?" );
-    else if ( IsDefined( dare ) && IsDefined( gift ) )
-        board.kicker SetText( "HOUSE RULES    /    DOUBLE TROUBLE" );
-    else
-        board.kicker SetText( "HOUSE RULES    /    ROLLING..." );
-
-    for ( tick = 0; tick < 7; tick++ )
+    board.banner SetShader( "white", 188 * spins.size - 4, 16 );
+    board.banner.alpha = 0.87;
+    board.header SetText( nb_header( spins.size, malik ) );
+    board.header.alpha = 1;
+    for ( i = 0; i < spins.size; i++ )
     {
-        if ( tick % 2 == 0 )
-        {
-            board.title.color = green;
-            board.title SetText( treats.cards[RandomInt( treats.cards.size )].title );
-        }
-        else
-        {
-            board.title.color = orange;
-            board.title SetText( dares.cards[RandomInt( dares.cards.size )].title );
-        }
-        wait( 0.06 + tick * 0.04 );
+        reel = board.reels[i];
+        x = ( 2 * i + 1 - spins.size ) * 94;
+        reel.done = false;
+        reel.panel.x = x;
+        reel.panel.y = 47;
+        reel.panel SetShader( "white", 184, 52 );
+        reel.panel.alpha = 0.89;
+        reel.line.x = x;
+        reel.line.y = 21;
+        reel.line.alpha = 1;
+        reel.title.x = x;
+        reel.title.y = 48;
+        reel.title.fontScale = 1.65;
+        reel.title.color = ( 1, 1, 1 );
+        reel.title.alpha = 1;
+        reel.tier.x = x;
+        reel.tier.alpha = 1;
+        reel.tip.x = x;
+        reel.seconds.x = x + 75;
     }
 
-    if ( IsDefined( gift ) )
+    // The three windows coast to a stop from left to right. All winning
+    // effects start together after the last one lands.
+    for ( tick = 0; tick < 6 + spins.size; tick++ )
     {
-        board.line.color = green;
-        board.title.color = green;
-        board.title SetText( gift.title );
-        board.tip SetText( gift.tip );
-        if ( !malik )
-            board.kicker SetText( "HOUSE RULES    /    FREE STUFF" );
-        level thread nb_gift( gift, board, IsDefined( dare ) );
-        if ( IsDefined( dare ) )
-            wait 2.5;
-        else
+        for ( i = 0; i < spins.size; i++ )
         {
-            wait 5;
-            nb_hide_card( board );
-            return;
-        }
-    }
-
-    if ( malik )
-        board.kicker SetText( "MALIK ROUND    /    +100 OR -150" );
-    else if ( IsDefined( gift ) )
-        board.kicker SetText( "DOUBLE TROUBLE    /    +100 OR -150" );
-    else
-        board.kicker SetText( "HOUSE RULES    /    +100 OR -150" );
-    board.line.color = orange;
-    board.title.color = orange;
-    board.title SetText( dare.title );
-    board.clock.alpha = 1;
-
-    for ( turn = 0; turn < 3; turn++ )
-    {
-        task = dare;
-        if ( dare.key == "shuffle" )
-        {
-            // Pick a solo-compatible rule. The deck has already been shuffled.
-            do
+            reel = board.reels[i];
+            if ( tick < 6 + i )
+                nb_face( reel, wheel.events[RandomInt( wheel.events.size )] );
+            else if ( tick == 6 + i )
             {
-                task = dares.cards[RandomInt( dares.cards.size )];
+                nb_face( reel, spins[i] );
+                reel.title.color = reel.line.color;
+                reel.tip SetText( spins[i].tip );
+                reel.tip.alpha = 1;
             }
-            while ( task.key == "shuffle" || task.key == "close" || task.key == "far" );
         }
-        nb_countdown( board, task );
+        if ( tick < 5 + spins.size )
+            wait( 0.065 + tick * 0.031 );
     }
-    nb_hide( board );
+
+    // One listener per actor handles all kill effects and the free ball.
+    level thread nb_wave( board, spins, malik );
+    for ( i = 0; i < spins.size; i++ )
+        level thread nb_effect( spins[i], board.reels[i] );
+    wait 4;
+    board.banner.alpha = 0;
+    board.header.alpha = 0;
+    for ( i = 0; i < spins.size; i++ )
+    {
+        reel = board.reels[i];
+        reel.tip.alpha = 0;
+        reel.tier.alpha = 0;
+        if ( reel.done || ( !nb_continuous( spins[i] ) && !nb_timed_key( spins[i].key ) ) )
+        {
+            nb_clear_reel( reel );
+            continue;
+        }
+        if ( nb_timed_key( spins[i].key ) )
+            reel.seconds.alpha = 1;
+        reel.panel SetShader( "white", 164, 17 );
+        reel.panel.y = 26;
+        reel.panel.alpha = 0.72;
+        reel.title.y = 26;
+        reel.title.fontScale = 1.1;
+        reel.line.alpha = 0;
+    }
 }
 
-function nb_refill()
+function nb_clear_reel( reel )
 {
-    held = self GetCurrentWeapon();
-    foreach ( gun in self GetWeaponsListPrimaries() )
-    {
-        if ( gun == held && gun.clipSize > 0 && self GetWeaponAmmoClip( gun ) < gun.clipSize )
-        {
-            self SetWeaponAmmoClip( gun, gun.clipSize );
-            return;
-        }
-    }
+    reel.panel.alpha = 0;
+    reel.line.alpha = 0;
+    reel.title.alpha = 0;
+    reel.seconds.alpha = 0;
+}
+
+function nb_continuous( entry )
+{
+    return entry.family == "horde" || entry.family == "kills" || entry.key == "reload";
 }
 
 function nb_award( amount )
@@ -324,163 +377,481 @@ function nb_award( amount )
     self zm_score::add_to_player_score( Int( amount ) );
 }
 
-// The timer starts on the big card. When a dare takes its place, move
-// the bonus below it so both clocks can run independently.
-function nb_bonus_time( board, title, stacked, pulse )
+function nb_charge( amount )
 {
-    if ( pulse == 0 )
-    {
-        board.perk_name SetText( title );
-        board.seconds.x = 116;
-        board.seconds.y = 41;
-        board.seconds.color = ( 0.34, 1, 0.72 );
-        board.seconds.alpha = 1;
-    }
-    if ( ( stacked && pulse == 25 ) || ( !stacked && pulse == 50 ) )
-    {
-        row = 24;
-        if ( stacked )
-            row = 83;
-        board.strip.y = row;
-        board.perk_name.y = row;
-        board.seconds.x = 82;
-        board.seconds.y = row;
-        board.strip.alpha = 0.83;
-        board.perk_name.alpha = 1;
-    }
-    if ( pulse % 10 == 0 )
-        board.seconds SetValue( 20 - Int( pulse / 10 ) );
-    if ( pulse == 170 )
-        board.seconds.color = ( 1, 0.58, 0.21 );
+    // Stock score calls expect integers, even when Min returns a float.
+    fine = Int( Min( amount, self.score ) );
+    if ( fine > 0 )
+        self zm_score::minus_to_player_score( fine );
 }
 
-function nb_gift( gift, board, stacked )
+function nb_perk()
 {
-    level endon( "end_game" );
-    level endon( "end_of_round" );
-    key = gift.key;
-    alive = nb_players();
-    if ( !alive.size )
+    // The installed perk selector excludes owned and pending purchases.
+    received = self zm_perks::give_random_perk();
+    if ( IsDefined( received ) )
         return;
-    if ( key == "fetch" )
+    self nb_award( 1500 );
+    self IPrintLn( "^3Perk exchange  +1500" );
+}
+
+function nb_drop( key )
+{
+    players = nb_players();
+    if ( !players.size )
         return;
-    if ( key == "cones" )
-    {
-        nb_cones();
-        return;
-    }
-    if ( key == "couch" || key == "deposit" )
-    {
-        amount = 400;
-        if ( key == "deposit" )
-            amount = 1000;
-        foreach ( person in alive )
-            person nb_award( amount );
-        if ( key == "couch" )
-            return;
-        key = "full_ammo";
-    }
-    if ( key == "bottomless" || key == "squat" || key == "tips" || key == "split" )
-    {
-        foreach ( person in GetPlayers() )
-            person.nb_kills = person.kills;
-        for ( pulse = 0; pulse < 200; pulse++ )
-        {
-            nb_bonus_time( board, gift.title, stacked, pulse );
-            alive = nb_players();
-            foreach ( person in alive )
-            {
-                if ( key == "bottomless" || ( key == "squat" && person GetStance() != "stand" ) )
-                    person nb_refill();
-                if ( IsDefined( person.nb_kills ) && person.kills > person.nb_kills )
-                {
-                    hits = person.kills - person.nb_kills;
-                    if ( key == "tips" )
-                        person nb_award( 100 * hits );
-                    if ( key == "split" )
-                    {
-                        foreach ( buddy in alive )
-                            buddy nb_award( 50 * hits );
-                    }
-                }
-                person.nb_kills = person.kills;
-            }
-            wait 0.1;
-        }
-        nb_hide_timer( board );
-        return;
-    }
-    // Leave power-up ownership, duration, pickup FX and expiry to Zombies.
-    recipient = alive[RandomInt( alive.size )];
+    recipient = players[RandomInt( players.size )];
     level thread zm_powerups::specific_powerup_drop( key, recipient.origin );
 }
 
-// A cosmetic attachment only. Aim at the zombie, not the cone.
-function nb_cones()
+function nb_timed_key( key )
 {
-    foreach ( person in GetPlayers() )
+    return key == "bottomless" || key == "mag_spin" || key == "tiny" || key == "bounty";
+}
+
+function nb_effect( entry, reel )
+{
+    level endon( "end_game" );
+    level endon( "end_of_round" );
+    key = entry.key;
+    if ( nb_timed_key( key ) )
     {
-        person.nb_heads = 0;
-        if ( IsDefined( person.headshots ) )
-            person.nb_heads = person.headshots;
+        nb_timed( key, reel );
+        return;
     }
+    if ( key == "marked" || key == "rain" || key == "vortex" )
+    {
+        nb_hazards( key );
+        return;
+    }
+    // Compute the result once. The whole team gets the same side.
+    if ( key == "coin" )
+    {
+        if ( RandomInt( 2 ) == 0 )
+        {
+            key = "cash";
+            IPrintLn( "^2Black  +500" );
+        }
+        else
+            IPrintLn( "^1Red  -250" );
+    }
+    foreach ( person in nb_players() )
+    {
+        if ( key == "cash" )
+            person nb_award( 500 );
+        if ( key == "jackpot" )
+            person nb_award( 7777 );
+        if ( key == "perk" )
+            person thread nb_perk();
+        if ( key == "coin" )
+            person nb_charge( 250 );
+        if ( key == "case" )
+            person nb_charge( 300 );
+        if ( key == "bust" )
+            person nb_charge( Min( 1500, person.score * 0.25 ) );
+        if ( key == "drought" )
+        {
+            foreach ( gun in person GetWeaponsListPrimaries() )
+            {
+                stock = person GetWeaponAmmoStock( gun );
+                if ( stock > 1 )
+                    person SetWeaponAmmoStock( gun, stock - Int( stock * 0.5 ) );
+            }
+        }
+    }
+
+    // Leave ownership, duration, pickup FX and expiry to the stock scripts.
+    if ( key == "case" )
+    {
+        options = nb_supplies();
+        nb_drop( options[RandomInt( options.size )] );
+    }
+    if ( key == "arsenal" )
+    {
+        nb_drop( "full_ammo" );
+        wait 0.65;
+        nb_drop( "double_points" );
+        wait 0.65;
+        nb_drop( "minigun" );
+    }
+    if ( key == "full_ammo" || key == "double_points" || key == "insta_kill" || key == "minigun" )
+        nb_drop( key );
+}
+
+function nb_supplies()
+{
+    drops = [];
+    drops[0] = "double_points";
+    drops[1] = "full_ammo";
+    drops[2] = "insta_kill";
+    drops[3] = "minigun";
+    return drops;
+}
+
+// Only a held primary with an actual magazine can change. In particular,
+// leave equipment, downed weapons and a temporary Death Machine alone.
+function nb_mag( key )
+{
+    held = self GetCurrentWeapon();
+    foreach ( gun in self GetWeaponsListPrimaries() )
+    {
+        if ( gun != held || gun.clipSize <= 0 )
+            continue;
+        ammo = self GetWeaponAmmoClip( gun );
+        if ( key == "tiny" )
+        {
+            if ( ammo > 3 )
+            {
+                stock = self GetWeaponAmmoStock( gun );
+                if ( stock < gun.maxAmmo )
+                    self SetWeaponAmmoStock( gun, Int( Min( gun.maxAmmo, stock + ammo - 3 ) ) );
+                self SetWeaponAmmoClip( gun, 3 );
+            }
+        }
+        else if ( key == "mag_spin" )
+            self SetWeaponAmmoClip( gun, 1 + RandomInt( gun.clipSize ) );
+        else if ( ammo < gun.clipSize )
+            self SetWeaponAmmoClip( gun, gun.clipSize );
+        return;
+    }
+}
+
+function nb_timed( key, reel )
+{
+    reel.seconds.color = ( 1, 1, 1 );
+    for ( pulse = 0; pulse < 200; pulse++ )
+    {
+        if ( pulse % 10 == 0 )
+        {
+            reel.seconds SetValue( 20 - Int( pulse / 10 ) );
+            if ( pulse == 170 )
+                reel.seconds.color = ( 1, 0.49, 0.16 );
+        }
+        if ( key == "bounty" )
+        {
+            foreach ( person in GetPlayers() )
+            {
+                if ( pulse && zm_utility::is_player_valid( person ) && IsDefined( person.nb_bounty ) && person.kills > person.nb_bounty )
+                    person nb_award( 100 * ( person.kills - person.nb_bounty ) );
+                person.nb_bounty = person.kills;
+            }
+        }
+        else if ( key != "mag_spin" || pulse % 60 == 0 )
+        {
+            foreach ( person in nb_players() )
+                person nb_mag( key );
+        }
+        wait 0.1;
+    }
+    nb_clear_reel( reel );
+}
+
+// Only adjust ordinary zombies once their stock initialization has set up
+// the health and locomotion fields. Dogs keep their native stats and AI.
+function nb_speed( speed )
+{
+    if ( IsDefined( self.zombie_move_speed ) && self.zombie_move_speed != speed )
+    {
+        if ( IsDefined( level.zm_variant_type_max ) && !IsDefined( level.zm_variant_type_max[speed] ) )
+            speed = "sprint";
+        self zombie_utility::set_zombie_run_cycle( speed );
+    }
+}
+
+function nb_scale( factor )
+{
+    // Do not heal existing bullet damage or overflow at extreme rounds.
+    if ( factor > 1 && self.maxhealth > 100000000 )
+        return;
+    self.maxhealth = Int( Max( 1, self.maxhealth * factor ) );
+    self.health = Int( Max( 1, self.health * factor ) );
+}
+
+function nb_modify( key, state, board )
+{
+    if ( key == "sprint" || key == "glass" )
+        self nb_speed( "sprint" );
+    if ( key == "blitz" )
+        self nb_speed( "super_sprint" );
+    if ( key == "tanks" || key == "crawl" )
+        self nb_speed( "walk" );
+    if ( key == "glass" || key == "brittle" )
+        self nb_scale( 0.5 );
+    if ( key == "armor" )
+        self nb_scale( 1.75 );
+    if ( key == "tanks" )
+        self nb_scale( 2 );
+    if ( key == "cones" )
+        self Attach( "nb_traffic_cone", "j_head", true );
+    if ( key == "king" && !state.crowned )
+    {
+        state.crowned = true;
+        self.nb_king = true;
+        self nb_scale( 8 );
+        self nb_speed( "sprint" );
+        self Attach( "nb_crown", "j_head", true );
+        level thread nb_life( board, self );
+    }
+}
+
+function nb_life( board, boss )
+{
+    level endon( "end_game" );
+    level endon( "end_of_round" );
+    last_width = 0;
+    while ( IsDefined( boss ) && IsAlive( boss ) )
+    {
+        width = Int( Max( 1, Min( 180, 180.0 * boss.health / boss.maxhealth ) ) );
+        if ( width != last_width )
+        {
+            board.life SetShader( "white", width, 4 );
+            last_width = width;
+        }
+        if ( board.header.alpha == 0 )
+        {
+            board.rail.alpha = 0.9;
+            board.life.alpha = 1;
+        }
+        wait 0.1;
+    }
+    board.rail.alpha = 0;
+    board.life.alpha = 0;
+}
+
+function nb_wave( board, spins, malik )
+{
+    level endon( "end_game" );
+    level endon( "end_of_round" );
+    state = SpawnStruct();
+    state.horde = "";
+    state.kills = "";
+    state.loot = "";
+    state.balls = 0;
+    state.chips = 0;
+    state.prizes = 0;
+    state.reload = false;
+    state.crowned = false;
+    state.board = board;
+    if ( malik )
+        state.balls = 1;
+    for ( i = 0; i < spins.size; i++ )
+    {
+        entry = spins[i];
+        if ( entry.key == "king" )
+            state.crown_reel = board.reels[i];
+        if ( entry.family == "horde" )
+            state.horde = entry.key;
+        if ( entry.family == "kills" && entry.key != "bounty" )
+            state.kills = entry.key;
+        if ( entry.key == "reload" )
+            state.reload = true;
+        if ( entry.key == "shower" )
+            state.prizes = 4;
+        if ( entry.key == "fetch" )
+            state.balls = 3;
+        else if ( entry.key == "rush" || entry.key == "split" || entry.key == "mines" )
+        {
+            state.loot = entry.key;
+            state.chips = 6;
+        }
+    }
+
+    if ( state.horde == "cones" || state.kills == "skulls" )
+        level thread nb_headshots( state );
+    watch_kills = state.balls || state.chips || state.prizes || state.reload ||
+                  state.horde == "king" || ( state.kills != "" && state.kills != "skulls" );
+    if ( !watch_kills && state.horde == "" )
+        return;
+
+    pulse = 0;
     while ( true )
     {
         foreach ( actor in GetAITeamArray( level.zombie_team ) )
         {
-            if ( !IsDefined( actor ) || !IsAlive( actor ) || IsDefined( actor.nb_cone ) )
+            if ( !IsDefined( actor ) || !IsAlive( actor ) || !IsDefined( actor.maxhealth ) || actor.maxhealth <= 0 )
                 continue;
-            actor.nb_cone = true;
-            actor Attach( "nb_traffic_cone", "j_head", true );
-        }
-        foreach ( person in nb_players() )
-        {
-            if ( !IsDefined( person.headshots ) )
+            if ( watch_kills && ( !IsDefined( actor.nb_wave_number ) || actor.nb_wave_number != level.round_number ) )
+            {
+                actor.nb_wave_number = level.round_number;
+                actor thread nb_on_kill( state );
+            }
+            if ( malik || state.horde == "" || !IsDefined( actor.zombie_move_speed ) )
                 continue;
-            if ( IsDefined( person.nb_heads ) && person.headshots > person.nb_heads )
-                person nb_award( 150 * ( person.headshots - person.nb_heads ) );
-            person.nb_heads = person.headshots;
+            fresh = !IsDefined( actor.nb_modified ) || actor.nb_modified != level.round_number;
+            if ( fresh )
+            {
+                actor.nb_modified = level.round_number;
+                actor nb_modify( state.horde, state, board );
+            }
+            if ( state.horde == "regen" && pulse && pulse % 30 == 0 && actor.health < actor.maxhealth )
+                actor.health = Int( Min( actor.maxhealth, actor.health + actor.maxhealth * 0.15 ) );
+            if ( state.horde == "switch" && ( fresh || pulse % 50 == 0 ) )
+            {
+                if ( pulse % 100 < 50 )
+                    actor nb_speed( "walk" );
+                else
+                    actor nb_speed( "sprint" );
+            }
         }
-        wait 0.15;
+        pulse++;
+        wait 0.1;
     }
 }
 
-function nb_fetch( count )
+function nb_headshots( state )
 {
     level endon( "end_game" );
     level endon( "end_of_round" );
-    basket = SpawnStruct();
-    basket.left = count;
-    while ( basket.left > 0 )
+    while ( true )
     {
-        foreach ( actor in GetAITeamArray( level.zombie_team ) )
+        foreach ( person in GetPlayers() )
         {
-            if ( !IsDefined( actor ) || !IsAlive( actor ) || IsDefined( actor.nb_fetch ) )
-                continue;
-            actor.nb_fetch = true;
-            actor thread nb_on_drop( basket );
+            heads = 0;
+            if ( IsDefined( person.headshots ) )
+                heads = person.headshots;
+            if ( zm_utility::is_player_valid( person ) && IsDefined( person.nb_stats_round ) && person.nb_stats_round == level.round_number )
+            {
+                bonus = Int( Max( 0, heads - person.nb_heads ) );
+                if ( state.horde == "cones" && bonus )
+                    person nb_award( 150 * bonus );
+                if ( state.kills == "skulls" )
+                {
+                    if ( bonus )
+                        person nb_award( 250 * bonus );
+                    misses = person.kills - person.nb_total - bonus;
+                    if ( misses > 0 )
+                        person nb_charge( 50 * misses );
+                }
+            }
+            person.nb_stats_round = level.round_number;
+            person.nb_heads = heads;
+            person.nb_total = person.kills;
         }
         wait 0.15;
     }
 }
 
-function nb_on_drop( basket )
+function nb_on_kill( state )
 {
     level endon( "end_game" );
     level endon( "end_of_round" );
-    self waittill( "death" );
-    if ( basket.left <= 0 || !IsDefined( self ) )
+    self waittill( "death", attacker );
+    if ( !IsDefined( self ) )
         return;
-    // Claim before yielding, even if a grenade got all three at once.
-    basket.left--;
-    level thread nb_ball( self.origin );
+    credited = IsDefined( attacker ) && IsPlayer( attacker ) && zm_utility::is_player_valid( attacker );
+
+    // A pathing cleanup must not cash out a bounty.
+    if ( IsDefined( self.nb_king ) )
+    {
+        if ( !credited )
+            state.crowned = false;
+        else
+        {
+            foreach ( player in nb_players() )
+                player nb_award( 2000 );
+            level thread zm_powerups::specific_powerup_drop( "full_ammo", self.origin );
+            state.crown_reel.done = true;
+            if ( state.board.header.alpha == 0 )
+                nb_clear_reel( state.crown_reel );
+            IPrintLn( "^3Kingpin down  +2000 each" );
+        }
+    }
+    if ( !credited )
+        return;
+
+    // Claim each limited drop before yielding, including multi-kills.
+    spot = self.origin;
+    if ( state.balls > 0 )
+    {
+        state.balls--;
+        level thread nb_pickup( spot, true );
+    }
+    // Never put a mine inside the free ball on a Malik wave.
+    else if ( state.chips > 0 )
+    {
+        state.chips--;
+        if ( state.loot == "rush" || ( state.loot == "split" && state.chips % 2 == 1 ) )
+            level thread nb_pickup( spot, false );
+        else
+            level thread nb_mine( spot, false );
+    }
+    if ( state.prizes > 0 )
+    {
+        options = nb_supplies();
+        state.prizes--;
+        level thread zm_powerups::specific_powerup_drop( options[state.prizes], spot );
+    }
+    if ( state.reload )
+        attacker nb_mag( "reload" );
+    if ( state.kills == "leech" && attacker.health > 0 && attacker.health < attacker.maxhealth )
+        attacker.health = Int( Min( attacker.health + 35, attacker.maxhealth ) );
+    if ( state.kills == "pool" )
+    {
+        foreach ( buddy in nb_players() )
+            buddy nb_award( 50 );
+    }
+    if ( state.kills == "close" )
+    {
+        if ( Distance( spot, attacker.origin ) <= 120 )
+            attacker nb_award( 250 );
+        else
+            attacker nb_charge( 25 );
+    }
+    if ( state.kills == "tax" )
+    {
+        if ( !IsDefined( attacker.nb_tax_round ) || attacker.nb_tax_round != level.round_number )
+        {
+            attacker.nb_tax_round = level.round_number;
+            attacker.nb_paid = 0;
+        }
+        if ( attacker.nb_paid < 10 )
+        {
+            attacker.nb_paid++;
+            attacker nb_charge( 60 );
+        }
+    }
+    if ( state.kills == "chain" )
+    {
+        foreach ( enemy in GetAITeamArray( level.zombie_team ) )
+        {
+            if ( !IsDefined( enemy ) || !IsAlive( enemy ) || enemy == self || Distance( spot, enemy.origin ) > 180 )
+                continue;
+            trace = BulletTrace( spot + ( 0, 0, 24 ), enemy.origin + ( 0, 0, 24 ), false, self );
+            if ( trace["fraction"] == 1 && enemy.health > 1 )
+                enemy.health = Int( Max( 1, enemy.health * 0.5 ) );
+        }
+    }
+}
+
+// Each dynamic prop has a round-end owner as well as its local lifetime.
+// The model never collides with an actor or obstructs a door.
+function nb_prop( position, model )
+{
+    prop = Spawn( "script_model", position );
+    prop SetModel( model );
+    prop NotSolid();
+    prop thread nb_expire();
+    return prop;
+}
+
+function nb_expire()
+{
+    self endon( "nb_finished" );
+    level waittill( "end_of_round" );
+    self Delete();
+}
+
+function nb_retire()
+{
+    self notify( "nb_finished" );
+    self Delete();
 }
 
 function nb_bounce()
 {
     level endon( "end_game" );
     level endon( "end_of_round" );
-    self endon( "nb_collected" );
+    self endon( "nb_finished" );
     low = self.origin;
     while ( true )
     {
@@ -492,179 +863,118 @@ function nb_bounce()
     }
 }
 
-function nb_end_ball()
+function nb_visible( player, prop )
 {
-    self endon( "nb_collected" );
-    level waittill( "end_of_round" );
-    self Delete();
+    trace = BulletTrace( player GetEye(), prop.origin, false, player );
+    return trace["fraction"] == 1;
 }
 
-function nb_ball( feet )
+function nb_pickup( feet, ball )
 {
     level endon( "end_game" );
     level endon( "end_of_round" );
-    ball = Spawn( "script_model", feet + ( 0, 0, 14 ) );
-    ball SetModel( "nb_tennis_ball" );
-    ball NotSolid();
-    ball thread nb_end_ball();
-    ball thread nb_bounce();
-    IPrintLn( "^3FETCH! Run over the tennis ball for +300 each." );
+    model = "nb_gold_chip";
+    amount = 500;
+    if ( ball )
+    {
+        model = "nb_tennis_ball";
+        amount = 300;
+        IPrintLn( "^3Fetch  /  Collect the ball for +300 each" );
+    }
+    prop = nb_prop( feet + ( 0, 0, 16 ), model );
+    if ( !ball )
+        prop.angles = ( 65, 0, 0 );
+    prop thread nb_bounce();
     for ( tick = 0; tick < 150; tick++ )
     {
         players = nb_players();
         foreach ( person in players )
         {
-            if ( Distance( person.origin, feet ) > 48 )
+            if ( Distance( person.origin, feet ) > 48 || !nb_visible( person, prop ) )
                 continue;
-            trace = BulletTrace( person GetEye(), ball.origin, false, person );
-            if ( trace["fraction"] < 1 )
-                continue;
-            ball notify( "nb_collected" );
-            ball Delete();
+            prop nb_retire();
             foreach ( buddy in players )
-                buddy nb_award( 300 );
-            IPrintLn( "^2Good human. +300 each!" );
+                buddy nb_award( amount );
             return;
         }
         wait 0.1;
     }
-    ball notify( "nb_collected" );
-    ball Delete();
+    prop nb_retire();
 }
 
-// A dog can spend the whole six seconds spawning or coming down the stairs.
-// Start the team clock only when someone has a clear shot. The enclosing
-// roll ends this wait if the wave finishes between spawns.
-function nb_rent_ready()
+function nb_hazards( key )
 {
-    dogs = level flag::get( "dog_round" );
-    targets = GetAITeamArray( level.zombie_team );
-    foreach ( person in nb_players() )
+    // Don't stack multiple pulls. A storm can mark the entire lobby, but
+    // each player is charged at most once per salvo.
+    for ( salvo = 0; salvo < 4; salvo++ )
     {
-        eye = person GetEye();
-        foreach ( actor in targets )
-        {
-            if ( !IsDefined( actor ) || !IsAlive( actor ) || Distance( person.origin, actor.origin ) > 576 )
-                continue;
-            // The engine can hit a dog before its teleport effect finishes.
-            if ( dogs && !IsDefined( actor.nb_malik_visible ) )
-                continue;
-            trace = BulletTrace( eye, actor.origin + ( 0, 0, 28 ), true, person );
-            if ( IsDefined( trace["entity"] ) && trace["entity"] == actor )
-                return true;
-        }
-    }
-    return false;
-}
-
-function nb_countdown( board, task )
-{
-    rent_paid = false;
-    if ( task.key == "rent" )
-    {
-        board.clock.alpha = 0;
-        board.tip SetText( "Waiting for a target..." );
-        while ( !nb_rent_ready() )
-            wait 0.2;
-        board.clock.alpha = 1;
-    }
-    board.tip SetText( task.tip );
-    participants = nb_players();
-    foreach ( person in participants )
-    {
-        person.nb_pass = task.key == "freeze";
-        person.nb_start = person.origin;
-        person.nb_ground = person IsOnGround();
-        person.nb_jumps = 0;
-        person.nb_initial_kills = person.kills;
-    }
-    for ( left = 6; left > 0; left-- )
-    {
-        board.clock SetValue( left );
-        board.clock.color = ( 1, 1, 1 );
-        if ( left == 1 )
-            board.clock.color = ( 0.34, 1, 0.72 );
-        for ( sample = 0; sample < 10; sample++ )
-        {
-            foreach ( person in participants )
-            {
-                if ( !zm_utility::is_player_valid( person ) )
-                    continue;
-                person nb_check( task.key, left, sample );
-                if ( task.key == "rent" && person.nb_pass )
-                    rent_paid = true;
-            }
-            wait 0.1;
-        }
-    }
-    foreach ( person in participants )
-    {
-        if ( !zm_utility::is_player_valid( person ) )
+        wait 1;
+        players = nb_players();
+        if ( !players.size )
             continue;
-        if ( person.nb_pass || rent_paid )
+        if ( key == "rain" )
         {
-            person nb_award( 100 );
-            person nb_refill();
-            person IPrintLn( "^2Understood the assignment. +100 and a reload!" );
+            foreach ( person in players )
+                level thread nb_mine( person.origin, false );
         }
         else
         {
-            // Min returns a float. The stock score and stat calls need ints.
-            fine = Int( Min( 150, person.score ) );
-            if ( fine > 0 )
-                person zm_score::minus_to_player_score( fine );
-            person IPrintLn( "^1Skill issue. The landlord took his cut." );
+            target = players[RandomInt( players.size )];
+            level thread nb_mine( target.origin, key == "vortex" );
         }
+        wait 4.5;
     }
 }
 
-function nb_check( key, left, sample )
+// Pull only in the ground plane. Neither the vertical velocity nor the
+// player's view changes. Solid walls and the second floor block the pull.
+function nb_pull( feet, prop )
 {
-    if ( key == "stomp" )
+    foreach ( person in nb_players() )
     {
-        grounded = self IsOnGround();
-        if ( self.nb_ground && !grounded )
-            self.nb_jumps++;
-        self.nb_ground = grounded;
-        self.nb_pass = self.nb_jumps >= 2;
+        delta = feet - person.origin;
+        range = Distance2D( feet, person.origin );
+        if ( range < 12 || range > 200 || Abs( delta[2] ) > 60 || !nb_visible( person, prop ) )
+            continue;
+        speed = person GetVelocity();
+        if ( speed[0] * speed[0] + speed[1] * speed[1] > 22500 )
+            continue;
+        direction = ( delta[0], delta[1], 0 ) * ( 1.0 / range );
+        person SetVelocity( speed + direction * 24 );
     }
-    if ( key == "run" && Distance2D( self.origin, self.nb_start ) >= 140 )
-        self.nb_pass = true;
-    if ( key == "rent" && self.kills > self.nb_initial_kills )
-        self.nb_pass = true;
-    if ( left != 1 )
-        return;
+}
 
-    // A full second of tolerance for jumps, poses, aiming and team spacing.
-    if ( key == "lava" && !self IsOnGround() )
-        self.nb_pass = true;
-    if ( key == "quiet" && self GetStance() != "stand" )
-        self.nb_pass = true;
-    if ( key == "bass" && self GetStance() == "prone" )
-        self.nb_pass = true;
-    if ( key == "freeze" )
+function nb_mine( feet, vortex )
+{
+    level endon( "end_game" );
+    level endon( "end_of_round" );
+    prop = nb_prop( feet + ( 0, 0, 17 ), "nb_red_chip" );
+    prop.angles = ( 55, 0, 0 );
+    ring = nb_prop( feet + ( 0, 0, 2 ), "nb_chip_ring" );
+    // The token rises and accelerates as the fuse runs out.
+    fuse = 25;
+    if ( vortex )
+        fuse = 40;
+    prop MoveTo( feet + ( 0, 0, 40 ), fuse * 0.1 );
+    ring RotateYaw( 180, fuse * 0.1 );
+    for ( tick = 0; tick < fuse; tick++ )
     {
-        if ( sample == 0 )
-            self.nb_start = self.origin;
-        if ( Distance2D( self.origin, self.nb_start ) > 12 )
-            self.nb_pass = false;
+        if ( tick % 5 == 0 )
+            prop RotateYaw( 90 + tick * 9, 0.5 );
+        if ( vortex )
+            nb_pull( feet, prop );
+        wait 0.1;
     }
-    if ( key == "ceiling" || key == "shoes" )
+    foreach ( person in nb_players() )
     {
-        look = AnglesToForward( self GetPlayerAngles() );
-        if ( ( key == "ceiling" && look[2] > 0.68 ) || ( key == "shoes" && look[2] < -0.68 ) )
-            self.nb_pass = true;
+        if ( Distance( person.origin, feet ) > 88 || !nb_visible( person, prop ) )
+            continue;
+        if ( IsDefined( person.nb_blast ) && GetTime() - person.nb_blast < 1000 )
+            continue;
+        person.nb_blast = GetTime();
+        person nb_charge( 300 );
+        person IPrintLn( "^1Red chip  /  Lost up to 300 points" );
     }
-    if ( key == "close" || key == "far" )
-    {
-        players = nb_players();
-        nearby = false;
-        foreach ( buddy in players )
-        {
-            if ( buddy != self && Distance( buddy.origin, self.origin ) < 150 )
-                nearby = true;
-        }
-        if ( players.size < 2 || nearby == ( key == "close" ) )
-            self.nb_pass = true;
-    }
+    ring nb_retire();
+    prop nb_retire();
 }

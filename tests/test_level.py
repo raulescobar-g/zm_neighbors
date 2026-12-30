@@ -148,10 +148,10 @@ class GeneratedLevel(unittest.TestCase):
             self.assertFalse(overlaps(a, b), (a, b))
 
     def test_authored_homes_and_quest_props(self):
-        for owner in ("raul", "fer", "mau", "eddie"):
+        for owner in ("unit_1a", "unit_1b", "unit_2a", "unit_2b"):
             self.assertGreater(sum(s.label.startswith(owner + "/") for s in self.scene.solids), 100)
             self.assertGreater(len({m.prop for m in self.scene.models if m.room.startswith(owner + "/")}), 12)
-        expected = ["kitchen", "raul", "fer", "mau", "eddie"]
+        expected = ["kitchen", "unit_1a", "unit_1b", "unit_2a", "unit_2b"]
         for owner, device in zip(expected, self.data["quest"], strict=True):
             self.assertTrue(
                 any(
@@ -162,7 +162,7 @@ class GeneratedLevel(unittest.TestCase):
             )
         # The two doors are vertically aligned without sharing triggers.
         lower, upper = [
-            next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_fer", "zone_eddie")
+            next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_unit_1b", "zone_unit_2b")
         ]
         self.assertEqual(lower["bounds"][:2], upper["bounds"][:2])
         self.assertFalse(overlaps(lower["trigger"], upper["trigger"]))
@@ -264,11 +264,11 @@ class Paths(unittest.TestCase):
     def test_each_doorway_needs_a_direct_crossing(self):
         passages = self.routes.passages
         self.assertEqual(Counter(p.label.split("/")[0] for p in passages),
-                         {"raul": 9, "fer": 7, "mau": 7, "eddie": 6})
+                         {"unit_1a": 9, "unit_1b": 7, "unit_2a": 7, "unit_2b": 6})
         cells = list(self.routes.samples(self.routes.reachable(self.routes.all_open)))
-        # Mau's bathroom also has an exit through the bedroom. A couch
+        # Unit 2A's bathroom also has an exit through the bedroom. A couch
         # across this opening would leave the zone graph fully connected.
-        door = next(p for p in passages if p.label == "mau/wall 4" and p.start[1] < 0)
+        door = next(p for p in passages if p.label == "unit_2a/wall 4" and p.start[1] < 0)
         self.assertTrue(self.routes.crosses(door, cells))
         closed = [
             p for p in cells
@@ -283,7 +283,7 @@ class Paths(unittest.TestCase):
     def test_zone_leak_away_from_risers_is_detected(self):
         data = points.gameplay()
         garden = next(z for z in data["zones"] if z["name"] == "zone_garden")
-        # Extend the garden into Raul's living room without touching a riser.
+        # Extend the garden into Unit 1A's living room without touching a riser.
         garden["bounds"].append(list(level.bounds(156, 232, 0, 176, 252, 72)))
         self.assertTrue(any("zone bypass: zone_garden" in x for x in nav.Routes(self.scene, data).diagnose()))
 
@@ -297,7 +297,7 @@ class Paths(unittest.TestCase):
     def test_purchase_order_and_quest_return(self):
         masks = {stage_markers.LINKS[d["from"], d["to"]]: 1 << i for i, d in enumerate(self.data["doors"])}
         kitchen, garden = masks["kitchen"], masks["garden"]
-        garage, eddie = kitchen | masks["garage"], garden | masks["eddie"]
+        garage, unit_2b = kitchen | masks["garage"], garden | masks["unit_2b"]
         for role, opened in {
             "quick_revive": 0,
             "wallbuy_1": 0,
@@ -305,9 +305,9 @@ class Paths(unittest.TestCase):
             "pap": garage,
             "juggernog": garden,
             "wallbuy_2": garden,
-            "box": eddie,
-            "double_tap": eddie,
-            "speed_cola": garden | masks["fer"],
+            "box": unit_2b,
+            "double_tap": unit_2b,
+            "speed_cola": garden | masks["unit_1b"],
         }.items():
             loc = self.routes.objects[role]
             x, y, z = loc["origin"]
@@ -319,7 +319,7 @@ class Paths(unittest.TestCase):
             self.assertIn(sample, self.routes.reachable(opened), role)
         for device, needed in zip(
             self.data["quest"],
-            [kitchen, 0, garden | masks["fer"], garden | masks["mau"], eddie],
+            [kitchen, 0, garden | masks["unit_1b"], garden | masks["unit_2a"], unit_2b],
             strict=True,
         ):
             self.assertTrue(
@@ -331,7 +331,7 @@ class Paths(unittest.TestCase):
             )
         other_side = self.routes.near((*level.xy(540, 325), 0))
         self.assertNotIn(other_side, self.routes.reachable(garage))
-        self.assertIn(other_side, self.routes.reachable(eddie))
+        self.assertIn(other_side, self.routes.reachable(unit_2b))
         self.assertIn(other_side, self.routes.reachable(garage | masks["return"]))
 
     def test_solver_detects_a_missing_shutter(self):

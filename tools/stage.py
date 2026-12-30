@@ -118,7 +118,9 @@ def patch_gsc(source):
     for module in ("zm/zm_usermap", "zm/_zm_zonemgr", "zm/_zm_utility", "shared/flag_shared"):
         _one(imports, r"#using\s+scripts/" + module + r"\s*;", f"#using scripts/{module}")
     extra = ""
-    for module in ("zm/_zm_score", "zm/_zm_powerups", "shared/clientfield_shared"):
+    for module in (
+        "zm/_zm_score", "zm/_zm_powerups", "zm/_zm_perks", "shared/clientfield_shared", "shared/ai/zombie_utility",
+    ):
         if not re.search(r"#using\s+scripts/" + module + r"\s*;", imports, re.IGNORECASE):
             extra += "#using scripts\\" + module.replace("/", "\\") + ";\n"
     # BO3 parses all #using declarations before the first #precache.

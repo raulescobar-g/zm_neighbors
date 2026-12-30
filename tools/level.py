@@ -25,7 +25,7 @@ DX, DY, STOREY = 452, -183, 192
 SCALE = 1.5
 HEAD = 120
 ENTRY_HEAD = 144
-CEILING = {"raul": 162, "eddie": 171, "fer": 162, "mau": 171}
+CEILING = {"unit_1a": 162, "unit_2b": 171, "unit_1b": 162, "unit_2a": 171}
 # nb_* finishes ship as source in art/. Other names resolve in Mod Tools.
 MATERIALS = {
     "plaster": "nb_cream",
@@ -188,10 +188,10 @@ def strips(points):
 # Changes from the apartment plans. Leave clear space for each door model
 # supplied by the gameplay layer. The final cut is the garage service entrance.
 CUTS = {
-    ("raul", "w18"): [(139, 181)],
-    ("raul", "w21"): [(417, 457)],
-    ("raul", "w20"): [(510, 570)],
-    ("eddie", "w9"): [(113, 153)],
+    ("unit_1a", "w18"): [(139, 181)],
+    ("unit_1a", "w21"): [(417, 457)],
+    ("unit_1a", "w20"): [(510, 570)],
+    ("unit_2b", "w9"): [(113, 153)],
 }
 
 
@@ -207,7 +207,7 @@ def architecture(level, owner):
             "sealed": "slab",
             "carpet": "carpet",
         }.get(room["floor"], "wood")
-        if owner == "eddie":
+        if owner == "unit_2b":
             floor = {"wood": "parquet", "tiles": "porcelain"}.get(floor, floor)
         for a, b, c, d in strips(room["pts"]):
             level.add("pavers" if room["outdoor"] else floor, a, b, -12, c, d, 0)
@@ -219,8 +219,8 @@ def architecture(level, owner):
     _ceiling_fittings(level, owner, ceiling)
     _wall_fittings(level, owner)
 
-    if owner == "raul":
-        level.group = "raul/kitchen threshold"
+    if owner == "unit_1a":
+        level.group = "unit_1a/kitchen threshold"
         WallRun(level, True, 336.25).passage(154, 269.75)
         # Keep the sightline from the coffee cart to the kitchen counter.
         # The thin fixed sidelight and transom frame the retracting partition.
@@ -230,18 +230,18 @@ def architecture(level, owner):
         level.add("trim", 126.5, 335, HEAD, 270.5, 337.5, HEAD + 1)
         # Fill above the two cabinet runs to the ceiling, leaving the coffee
         # bar and wall clock clear of the return.
-        level.group = "raul/kitchen soffit"
+        level.group = "unit_1a/kitchen soffit"
         level.add("plaster", 126.5, 337, 144, 138.75, 490, ceiling)
         level.add("plaster", 138.75, 477, 144, 216, 490, ceiling)
         level.add("plaster", 126.5, 488.5, 0, 128, 490, ceiling)
-        level.group = "raul/garage return"
+        level.group = "unit_1a/garage return"
         level.add("cement", 583, 353, 0, 585, 355, ceiling)
-        level.group = "raul/patio return"
+        level.group = "unit_1a/patio return"
         level.add("siding", 270, -6, 0, 270.5, 52, ceiling)
     else:
         # Wrap both faces of the wall behind the workstation. The outside
         # pier bridges the floor joint, the inside bead hides the corner seam.
-        level.group = "eddie/workstation return"
+        level.group = "unit_2b/workstation return"
         level.add("blue", 0, 286.25, 0, 1.5, 287.75, ceiling)
         level.add("trim", -9, 282, 0, -6.5, 298, ceiling + 12)
 
@@ -279,7 +279,7 @@ class WallRun:
 
 def _window(run, owner, p, q, bottom, top, has_model=False):
     """Single-hung sashes, with a separate inner track for each sliding pane."""
-    west = owner in ("raul", "mau")
+    west = owner in ("unit_1a", "unit_2a")
     frame = "trim" if west else "steel"
     mid = (top + bottom) * 0.5
     # The workstation model includes its own bronze sash and blind.
@@ -315,8 +315,8 @@ def _window(run, owner, p, q, bottom, top, has_model=False):
         run.panel("steel", center - 0.375, center + 1.5, mid + 0.625, mid + 1, 1.625, 2.125)
         if west:
             run.panel("trim", a, b, top - 2.25, top, 1.5, 3)
-            drop = top - 0.36 * (top - bottom) if owner == "raul" else top - 2.25
-            if owner == "raul":
+            drop = top - 0.36 * (top - bottom) if owner == "unit_1a" else top - 2.25
+            if owner == "unit_1a":
                 run.panel("roller", a + 0.75, b - 0.75, drop, top - 2.25, 2.125, 2.25)
             run.panel("steel", a + 0.75, b - 0.75, drop - 0.875, drop, 2, 2.5)
         else:
@@ -339,7 +339,7 @@ def _slats(run, p, q, bottom, top, depth):
 
 
 def _panels(run, p, q, height, slats=False):
-    """Putty enamel rails and recessed panels on Eddie's doors."""
+    """Putty enamel rails and recessed panels on Unit 2B's doors."""
     margin = 2.5 if slats else 4
     face = "putty"
     run.panel("steel" if slats else "blue", p, q, 0.5, height - 0.5, -0.5, 0.5)
@@ -377,8 +377,8 @@ def _handle(run, x, latch_end, west):
 # Swing a door back out of the path of play. Each pair is the hinge end
 # (True for the high coordinate) and the normal of the open leaf in plan.
 _SWINGS = {
-    "raul": {"w10": (True, -1), "w11": (False, -1), "w12": (True, -1), "w13": (True, -1), "w17": (True, -1)},
-    "eddie": {
+    "unit_1a": {"w10": (True, -1), "w11": (False, -1), "w12": (True, -1), "w13": (True, -1), "w17": (True, -1)},
+    "unit_2b": {
         "w12": (False, -1),
         "w13": (False, 1),
         "w14": (False, 1),
@@ -392,7 +392,7 @@ _SWINGS = {
 
 
 def _leaf(run, owner, key, p, q, top, half):
-    west = owner == "raul"
+    west = owner == "unit_1a"
     if key == "w3" and not west:
         # The two folded laundry leaves park beside the stack.
         for k in (1, 3):
@@ -482,7 +482,7 @@ def _measured_wall(level, owner, wall, ceiling):
     start, end, center = (a, c, b) if horizontal else (b, d, a)
     half = wall["T"] / 2
     outer = wall["kind"] == "exterior"
-    west = owner == "raul"
+    west = owner == "unit_1a"
     garage = "garage" in (wall["pos"], wall["neg"]) or (west and key in ("w20", "w27"))
     run = WallRun(level, horizontal, center)
     room = 0
@@ -498,9 +498,9 @@ def _measured_wall(level, owner, wall, ceiling):
             continue
         p, q = start + opening["t0"], start + opening["t1"]
         kind = "shutter" if opening["style"] == "overhead" else opening["type"]
-        if owner == "eddie" and key == "w20":
+        if owner == "unit_2b" and key == "w20":
             p, q = 206, 246  # a clear approach to the chest in the dressing closet
-        if owner == "raul" and key == "w13":
+        if owner == "unit_1a" and key == "w13":
             p = 311.5  # extra clearance for a wide hull to pass the laundry lever
         cuts.append((p, q, kind, opening["sill"], opening["top"]))
     gate_top = ENTRY_HEAD if west and key == "w18" else HEAD
@@ -529,7 +529,7 @@ def partition(run, owner, start, end, cuts, ceiling, *, half, room, key=None, ga
     Room is the normal pointing indoors (+1 or -1), or zero for an interior wall.
     Openings are (start, end, kind, sill, head) in plan inches.
     """
-    west = owner in ("raul", "mau")
+    west = owner in ("unit_1a", "unit_2a")
     casing = "trim" if west else "putty"
     finish = "plaster" if west else "blue"
     if garage and key not in ("w21", "w22"):
@@ -557,17 +557,17 @@ def partition(run, owner, start, end, cuts, ceiling, *, half, room, key=None, ga
         previous = q
         if kind == "window":
             segment(p, q, 0, sill)
-            _window(run.face(0, room), owner, p, q, sill, top, owner == "eddie" and key == "w17")
+            _window(run.face(0, room), owner, p, q, sill, top, owner == "unit_2b" and key == "w17")
             continue
         # The heater and chest are used from the threshold. Closed closet
         # fronts elsewhere have no swing and aren't playable passages either.
         if kind in ("gate", "opening") or (
             kind == "door" and (key is None or key in _SWINGS[owner])
-            and (owner, key) not in {("raul", "w17"), ("eddie", "w20")}
+            and (owner, key) not in {("unit_1a", "w17"), ("unit_2b", "w20")}
         ):
             run.passage(p, q)
         if kind == "opening":
-            continue  # The tall opening to Raul's hall is untrimmed drywall.
+            continue  # The tall opening to Unit 1A's hall is untrimmed drywall.
         # Door stops are set back from the usable gate aperture.
         lip = 0 if kind == "gate" else 0.25
         for side in (-1, 1):
@@ -593,7 +593,7 @@ def _ceiling_fittings(level, owner, ceiling):
             material, x - radius, y - radius, ceiling - far, x + radius, y + radius, ceiling - near, "round_z"
         )
 
-    if owner == "raul":
+    if owner == "unit_1a":
         for room, positions in RECESSED.items():
             for x, y in positions:
                 disc("trim", x, y, 2.75, 0, 0.5)
@@ -645,7 +645,7 @@ def _outlet(face, x, z):
 
 def _wall_fittings(level, owner):
     level.group = owner + "/wall fittings"
-    if owner == "raul":
+    if owner == "unit_1a":
         _switch(WallRun(level, True, 58), 184.5, 48)
         _switch(WallRun(level, False, 126.5), 314, 48)
         _switch(WallRun(level, False, 79.75), 216, 48)

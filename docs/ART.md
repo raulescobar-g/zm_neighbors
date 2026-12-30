@@ -1,6 +1,6 @@
 # Apartment art
 
-The map keeps the scale, furnishings and daylight of the two Rooms apartments. Raul’s lounge has pale flooring, a timber sofa, a glass table and a reading corner by the patio. Eddie’s has warmer walnut, a chaise, a work desk and a balcony. The other apartments use the same construction and finishes. Fer’s plants and radio equipment and Mau’s instruments help distinguish the units from the shared landing.
+The map keeps the scale, furnishings and daylight of the two Rooms apartments. The lounge in 1A has pale flooring, a timber sofa, a glass table and a reading corner by the patio. Unit 2B has warmer walnut, a chaise, a work desk and a balcony. The other apartments use the same construction and finishes. The plants and radio equipment in 1B and the instruments in 2A help distinguish the units from the shared landing.
 
 ## What is editable
 
@@ -10,7 +10,7 @@ The map keeps the scale, furnishings and daylight of the two Rooms apartments. R
 - [Placements and clips](../tools/furnish.py) put 283 model instances into the map. Move a group with `place()` to keep its visible and blocking geometry together. The pivot is on the local floor. OBJ coordinates are already in world units. A quarter turn rotates around Z. The separate clip rectangles use plan inches for their footprint and height. Small fittings, leaves and hanging lights have no individual player clips.
 - [Materials](../art/materials.json) connect named surfaces to [TIFFs](../art/textures/). Color swatches and the three original wall prints each have a shared atlas. Normal maps use a DirectX-style green channel. The OBJ material `glass_clear_model` is an editor alias. Models, windows and glazed doors use the installed `t7_glass_plain_translucent` material.
 
-For a quick visual check, look for the sleeping Shiba and green throw on Raul’s sofa, the display on the range timer, and the workstation’s blind cords and woven chair at Eddie’s. An upside-down print or neon furniture often points to an inverted texture coordinate. The rigid OBJ converter changes V to 1 − V. The Lab generator supplies coordinates in the target convention already.
+For a quick visual check, look for the sleeping Shiba and green throw on the sofa in 1A, the display on the range timer, and the workstation’s blind cords and woven chair in 2B. An upside-down print or neon furniture often points to an inverted texture coordinate. The rigid OBJ converter changes V to 1 − V. The Lab generator supplies coordinates in the target convention already.
 
 After editing, run the [source checks](../README.md#build-the-map). Review the [marker positions](markers.md) when moving a quest device, wall, machine or door. Check the cabinet doors and furniture overhangs as well as the player clips.
 
@@ -20,9 +20,11 @@ The [Lab generator](../tools/malik.py) builds the black Labrador from rounded cr
 
 The [converter](../tools/art_assets.py) writes 13,904 vertices and 27,496 triangles as a weighted model called `nb_malik`. The brows, cheeks and muzzle form a single surface. Separate corner coordinates let the coat wrap smoothly and keep the collar stitching inside its atlas cell. The model faces negative Y in its bind pose. Its 46 joint names let the [dog actor](../gameplay/malik.gsc) use the animation system in the installed Mod Tools. The generator reads no game geometry, textures or motion data. Inspect the shoulders, paws, jaw, collar and tail in motion after editing the shape or weights.
 
-## House Rules props
+## Roulette props
 
-The [prop generator](../tools/roll_props.py) revolves two profiles into a striped traffic cone and a felt tennis ball with a paw print. Each has a separate procedurally painted finish. The server [attaches](https://icegrenade.co.uk/gsc?fn=Attach) the cone to a zombie’s head with collision disabled and uses the [stock headshot counter](https://bo3explorer.zeroy.com/__zm__spawner_8gsc_source.html) for the bonus. The ball is a non-solid model with [yaw rotation](https://icegrenade.co.uk/gsc?fn=RotateYaw) and a short bounce. Check collision, visibility and cleanup in a match. The stager precaches these two models and the Lab and lists all three as explicit zone dependencies.
+The [prop generator](../tools/roll_props.py) builds six runtime props and paints each finish procedurally. The striped traffic cone and eight-point crown [attach](https://icegrenade.co.uk/gsc?fn=Attach) to the zombie’s head without changing collision. The bonus uses the [stock headshot counter](https://bo3explorer.zeroy.com/__zm__spawner_8gsc_source.html).
+
+A paw print marks the felt tennis ball. Chips display a light star on gold or a white X with striped edges on red. Pickups bounce and [rotate](https://icegrenade.co.uk/gsc?fn=RotateYaw) while hazardous chips rise and spin faster. A hollow striped ring shows the 88-unit danger radius on flat ground. The [server script](../gameplay/roulette.gsc) uses the [stock movement controller](https://bo3explorer.zeroy.com/zombie__utility_8gsc_source.html) and the [installed perk logic](https://bo3explorer.zeroy.com/__zm__perks_8gsc_source.html). The stager precaches the six props and the Lab and lists all seven as explicit zone dependencies. Check visibility and cleanup in a match.
 
 ## Local asset conversion
 
