@@ -1,0 +1,44 @@
+# Gameplay markers
+
+[The complete marker file](../data/gameplay.json) is generated from [points.py](../tools/points.py) with the same transforms as the [art map](../map_source/zm/zm_neighbors.map). Edit the generator and run `python tools/build.py`. The current **version 2** contract covers four homes, two floors, seven zones and five devices.
+
+## Space and ownership
+
+World coordinates are Radiant units, +X east, +Y north and +Z up. The apartment plan uses inches with +Y south. The conversion is `X = 2 × (x − 320)`, `Y = 2 × (120 − y)`. Plan offsets in the east wing are `(452, −183)`. Floors have world Z values 0 and 160. Positive yaw faces the customer for a machine, or the direction of view for a spawn. Zero degrees faces east, 90 north, 180 west and 270 south.
+
+A point is `[x,y,z]`. A placement is an object such as `{"origin":[-310,-256,4],"yaw":90}`. An axis-aligned box is `[xmin,ymin,zmin,xmax,ymax,zmax]`, with every minimum strictly below its maximum. Use finite numbers. Marker coordinates are absolute, including heights on the second floor.
+
+The art map provides all structural brushes, open doorways, walking surfaces, stairs, railings, furniture, electronics, lights, probes and sky seal. The [stager](../tools/stage.py) adds the player and zombie entities, playable volumes, gates, use triggers, stock machines and wall buys. Leave these spaces clear in the art layer.
+
+## JSON fields
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Integer 2 |
+| `starts` | Four placements in `start_zone`, feet 4 units above the floor and centers at least 40 units apart |
+| `zones` | One object per zone, with `name`, `bounds` (a list of boxes) and `spawns` (at least two distinct riser placements in the zone) |
+| `doors` | One object per connection below, with `from`, `to`, integer `cost`, one solid gate `bounds` and one use box `trigger` |
+| `perks` | Object with `quick_revive` in Raul's home, `juggernog` in the garden, `speed_cola` at Maya's and `double_tap` at Eddie's |
+| `power`, `pap`, `box` | Floor placements for the power switch and Pack-a-Punch in the garage and the Mystery Box at Eddie's |
+| `wallbuys` | Two placements in order, Sheiva in Raul's living room and Kuda in the courtyard. Mark the wall at 52 units above the floor. The local stock prefab pivot is at floor height. |
+| `quest` | Five ordered objects. Each has a unique `label`, an `origin` on the modeled device, and a `trigger` box on reachable floor in front of it. |
+
+Split concave zones into adjacent boxes. All boxes of a given zone target the same risers. Boxes can share boundaries. Their interiors must stay disjoint, even within a single zone. The stacked homes meet at Z 144. Both landings and the main flight belong to the garden. Eddie's zone follows the entire return flight to the garage shutter. Keep triggers away from other interactions and extend each door trigger into both approach lanes.
+
+| From | To | Points |
+| --- | --- | ---: |
+| start_zone | zone_kitchen | 750 |
+| zone_kitchen | zone_garage | 1000 |
+| start_zone | zone_garden | 1000 |
+| zone_garden | zone_maya | 750 |
+| zone_garden | zone_luis | 1000 |
+| zone_garden | zone_eddie | 1250 |
+| zone_eddie | zone_garage | 0, quest only |
+
+Door array order is immaterial. The connection names in [stage_markers.py](../tools/stage_markers.py) generate both the stock `script_flag` and the server-side adjacency declaration. The return shutter has no paid trigger. The [quest](../gameplay/circuit.gsc) sets its connection flag only after the final reset.
+
+Device order matters. After garage power, use the **range timer → Raul's TV → Maya's radio → Luis's amp → Eddie's TV**. Labels allow 1–40 ASCII letters, digits, spaces, apostrophes, periods or hyphens. The label travels as `script_string` on the use trigger. It never becomes source code.
+
+## Checking edits
+
+Run `python tools/check_routes.py` and `python -m unittest discover -s tests -v`. The route checker samples a standing hull over the generated solids, including proxy footprints for local prefabs. It compares reachability with the intended zone graph for every gate combination. The tests also check the device origins, trigger access before the shortcut, reserved machine spaces, stair dimensions and exported brush planes. Native AI navigation, jumps, mantle behavior, lighting and the exact collision of the installed prefabs still require a Windows build.

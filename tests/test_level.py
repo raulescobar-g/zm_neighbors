@@ -1,0 +1,235 @@
+"""Regression checks against the exported four-apartment block. No native tools."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from tools import build, iwmap, level, points, stage_map, stage_markers
+from tools import check_routes as nav
+
+ROOT = Path(__file__).resolve().parents[1]
+FACE = re.compile(r"\( ([^()]+) \) \( ([^()]+) \) \( ([^()]+) \) (\S+) " + re.escape(iwmap.FACE_SUFFIX))
+
+
+def overlaps(a, b):
+    return all(a[i] < b[i + 3] and a[i + 3] > b[i] for i in range(3))
+
+
+class GeneratedLevel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scene = build.build_level()
+        cls.data = points.gameplay()
+        cls.source = (ROOT / build.OUTPUT).read_text(encoding="ascii")
+        cls.map = stage_map.read_art(cls.source)
+
+    def test_reproducible_editable_output(self):
+        self.assertEqual(self.source, build.serialize(self.scene))
+        self.assertEqual(self.source, build.serialize(build.build_level()))
+        self.assertEqual(self.data, json.loads((ROOT / build.MARKERS).read_text()))
+        self.assertEqual(self.map.world.brushes, len(self.scene.solids))
+        self.assertGreater(self.map.world.brushes, 2000)
+        self.assertEqual(len({s.bounds for s in self.scene.solids}), self.map.world.brushes)
+        self.assertEqual(self.map.header.count("iwmap 4"), 1)
+        self.assertNotIn("misc_prefab", self.source)
+        self.assertNotIn("script_struct", self.source)
+        self.assertNotIn("trigger_use", self.source)
+
+    def test_every_exported_face_has_inward_winding(self):
+        blocks = self.map.world.raw.split("// brush ")[1:]
+        self.assertEqual(len(blocks), len(self.scene.solids))
+        for solid, block in zip(self.scene.solids, blocks):
+            faces = FACE.findall(block)
+            self.assertEqual(len(faces), 10 if solid.form.startswith("round_") else 6)
+            mid = [(solid.bounds[i] + solid.bounds[i + 3]) / 2 for i in range(3)]
+            for a, b, c, material in faces:
+                self.assertEqual(material, level.MATERIALS[solid.surface])
+                p, q, r = ([float(k) for k in s.split()] for s in (a, b, c))
+                u, v = ([point[k] - p[k] for k in range(3)] for point in (q, r))
+                normal = [u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3] for k in range(3)]
+                self.assertGreater(
+                    sum((mid[k] - p[k]) * normal[k] for k in range(3)),
+                    0,
+                    f"Bad plane in {solid.label} {solid.bounds}",
+                )
+
+    def test_sky_is_a_closed_six_sided_shell(self):
+        sky = build.SKY
+        walls = [s.bounds for s in self.scene.solids if s.label == "sky"]
+        self.assertEqual(len(walls), 6)
+        for axis in range(3):
+            others = [k for k in range(3) if k != axis]
+            for end in (0, 3):
+                self.assertTrue(
+                    any(
+                        b[axis + 3 - end] == sky[axis + end]
+                        and all(b[k] <= sky[k] and b[k + 3] >= sky[k + 3] for k in others)
+                        for b in walls
+                    )
+                )
+        for s in self.scene.solids:
+            if s.label != "sky":
+                self.assertTrue(all(sky[k] < s.bounds[k] < s.bounds[k + 3] < sky[k + 3] for k in range(3)))
+
+    def test_atmosphere_and_lighting(self):
+        counts = Counter(e.kind for e in self.map.entities)
+        for name, material, bounds in build.VOLUMES:
+            self.assertEqual(counts[name], 1)
+            volume = next(e for e in self.map.entities if e.kind == name)
+            self.assertEqual(volume.brushes, 1)
+            self.assertIn(") " + material + " ", volume.raw)
+            for zone in self.data["zones"]:
+                self.assertTrue(all(nav.contains(s["origin"], bounds) for s in zone["spawns"]))
+        self.assertEqual(counts["light"], len(self.scene.lights))
+        self.assertEqual(counts["reflection_probe"], len(self.scene.probes))
+        for point in [light.pos for light in self.scene.lights] + [p for p, _ in self.scene.probes]:
+            self.assertTrue(nav.contains(point, build.SKY))
+            self.assertFalse(
+                any(
+                    all(s.bounds[k] < point[k] < s.bounds[k + 3] for k in range(3)) for s in self.scene.solids
+                ),
+                f"Emitter in a solid: {point}",
+            )
+
+    def test_authored_homes_and_quest_props(self):
+        for owner in ("raul", "maya", "luis", "eddie"):
+            self.assertGreater(sum(s.label.startswith(owner + "/") for s in self.scene.solids), 100)
+        expected = ["kitchen", "raul", "maya", "luis", "eddie"]
+        for owner, device in zip(expected, self.data["quest"], strict=True):
+            self.assertTrue(
+                any(
+                    s.label == owner + "/signal" and nav.contains(device["origin"], s.bounds)
+                    for s in self.scene.solids
+                ),
+                device["label"],
+            )
+        # The two doors are vertically aligned without sharing triggers.
+        lower, upper = [
+            next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_maya", "zone_eddie")
+        ]
+        self.assertEqual(lower["bounds"][:2], upper["bounds"][:2])
+        self.assertFalse(overlaps(lower["trigger"], upper["trigger"]))
+
+    def test_gates_and_stock_footprints_fit(self):
+        for d in self.data["doors"]:
+            self.assertFalse(any(overlaps(d["bounds"], s.bounds) for s in self.scene.solids), d)
+        for role, loc in stage_markers.placements(self.data).items():
+            if role in nav.FOOTPRINTS:
+                self.assertFalse(
+                    any(overlaps(nav.proxy(role, loc), s.bounds) for s in self.scene.solids), role
+                )
+            else:
+                x, y, z = loc["origin"]
+                theta = math.radians(loc["yaw"])
+                against = (x - 3 * math.cos(theta), y - 3 * math.sin(theta), z)
+                self.assertTrue(any(nav.contains(against, s.bounds) for s in self.scene.solids), role)
+        entities = stage_map.parse_map(
+            iwmap.write_map([self.map.world.raw, *stage_markers.gameplay_entities(self.data, None)])
+        ).entities
+        for door in self.data["doors"]:
+            key = stage_markers.LINKS[door["from"], door["to"]]
+            leaf = next(e for e in entities if e.fields.get("targetname") == "nb_" + key)
+            vec = list(map(float, leaf.fields["script_vector"].split()))
+            opened = [v + vec[k % 3] for k, v in enumerate(door["bounds"])]
+            self.assertFalse(overlaps(door["bounds"], opened))
+            if key != "return":
+                self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + 112)
+
+    def test_each_stair_flight(self):
+        for prefix, ascending in (("court/main stairs", True), ("return/fire escape", False)):
+            treads = [
+                s.bounds
+                for s in self.scene.solids
+                if s.label == prefix and s.surface == "tread" and s.bounds[5] - s.bounds[2] == 2
+            ]
+            self.assertEqual(len(treads), 20)
+            self.assertEqual(
+                [b[5] for b in treads], list(range(8, 161, 8) if ascending else range(152, -1, -8))
+            )
+            for b in treads:
+                self.assertEqual(sorted((b[3] - b[0], b[4] - b[1])), [12, 128] if ascending else [12, 120])
+
+
+class Paths(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scene = build.build_level()
+        cls.data = points.gameplay()
+        cls.routes = nav.Routes(cls.scene, cls.data)
+
+    def test_every_gate_mask(self):
+        self.assertEqual(self.routes.all_open + 1, 128)
+        self.assertEqual(self.routes.diagnose(), [])
+
+    def test_bedroom_aisle_works_without_mantling(self):
+        behind_bed = (*level.xy(level.DX + 230, level.DY + 16), 0)
+        self.assertIn(self.routes.near(behind_bed), self.routes.reachable(self.routes.all_open))
+
+    def test_zone_leak_away_from_risers_is_detected(self):
+        data = points.gameplay()
+        garden = next(z for z in data["zones"] if z["name"] == "zone_garden")
+        # Extend the garden into Raul's living room without touching a riser.
+        garden["bounds"].append(list(level.bounds(156, 232, 0, 176, 252, 72)))
+        self.assertTrue(any("zone bypass: zone_garden" in x for x in nav.Routes(self.scene, data).diagnose()))
+
+    def test_wider_hull_and_low_obstacle_climbing(self):
+        # Treat broad movement and the ability to climb a low prop as separate
+        # stress tests. Neither is a simulation of the engine's mantle logic.
+        for radius, step in [(20, 12), (16, 52)]:
+            with self.subTest(radius=radius, step=step):
+                self.assertEqual(nav.Routes(self.scene, self.data, radius, step).diagnose(), [])
+
+    def test_purchase_order_and_quest_return(self):
+        masks = {stage_markers.LINKS[d["from"], d["to"]]: 1 << i for i, d in enumerate(self.data["doors"])}
+        kitchen, garden = masks["kitchen"], masks["garden"]
+        garage, eddie = kitchen | masks["garage"], garden | masks["eddie"]
+        for role, opened in {
+            "quick_revive": 0,
+            "wallbuy_1": 0,
+            "power": garage,
+            "pap": garage,
+            "juggernog": garden,
+            "wallbuy_2": garden,
+            "box": eddie,
+            "double_tap": eddie,
+            "speed_cola": garden | masks["maya"],
+        }.items():
+            loc = self.routes.objects[role]
+            x, y, z = loc["origin"]
+            angle = math.radians(loc["yaw"])
+            approach = nav.FOOTPRINTS.get(role, (0, 0, 0))[1] / 2 + 23
+            if role.startswith("wallbuy"):
+                z -= 52
+            sample = self.routes.near((x + math.cos(angle) * approach, y + math.sin(angle) * approach, z), 12)
+            self.assertIn(sample, self.routes.reachable(opened), role)
+        for device, needed in zip(
+            self.data["quest"],
+            [kitchen, 0, garden | masks["maya"], garden | masks["luis"], eddie],
+            strict=True,
+        ):
+            self.assertTrue(
+                any(
+                    nav.contains(p, device["trigger"])
+                    for p in self.routes.samples(self.routes.reachable(needed))
+                ),
+                device["label"],
+            )
+        other_side = self.routes.near((*level.xy(540, 325), 0))
+        self.assertNotIn(other_side, self.routes.reachable(garage))
+        self.assertIn(other_side, self.routes.reachable(eddie))
+        self.assertIn(other_side, self.routes.reachable(garage | masks["return"]))
+
+    def test_solver_detects_a_missing_shutter(self):
+        data = points.gameplay()
+        # A deliberately narrow shutter leaves a walkable gap in its aperture.
+        data["doors"][-1]["bounds"][3] = data["doors"][-1]["bounds"][0] + 4
+        self.assertTrue(any("bypass" in x for x in nav.Routes(self.scene, data).diagnose()))
+
+
+if __name__ == "__main__":
+    unittest.main()
