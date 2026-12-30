@@ -17,7 +17,7 @@ Raul’s and Eddie’s apartments use the measured Rooms plans and detailed furn
 
 **For the Windows game build, follow [Install and playtest](docs/INSTALL.md).** Start with a fresh local **ZM Mod Level** named `zm_neighbors`. The stager prepares the custom models, material definitions and textures for Mod Tools, replaces the test room and connects the map to stock Zombies gameplay. Run the dry run before applying changes.
 
-Steam can put Mod Tools in a separate folder ending in `455130`. Build there and follow the [local launch instructions](docs/INSTALL.md#4-compile-and-launch) to install the finished map beside the game. No Workshop upload is needed.
+Steam can put Mod Tools in a separate folder ending in `455130`. The [Windows build helper](docs/INSTALL.md#build-from-powershell) can compile in that folder and install the finished map beside the game, keeping the previous local copy. Then [start a match](docs/INSTALL.md#start-a-match) with Steam open. No Workshop upload is needed.
 
 The [Radiant art map](map_source/zm/zm_neighbors.map) and [gameplay data](data/gameplay.json) are already generated. Keep the [source art](art/) with them. To regenerate and check everything offline, use Python 3.10 or newer with the standard library.
 

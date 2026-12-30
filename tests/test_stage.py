@@ -12,7 +12,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import art_assets, iwmap, stage
+from tools import art_assets, build_windows, iwmap, stage
 from tools import stage_map as maps
 from tools import stage_markers as markers
 
@@ -172,6 +172,23 @@ class Staging(unittest.TestCase):
         self.assertEqual(stage.main(["--bo3", str(self.root), "--dry-run"]), 0)
         self.assertEqual(self.before, file_tree(self.root))
         self.assertEqual(stage.main(["--check"]), 0)
+
+    def test_build_preflight_rereads_staged_sources_without_writes(self):
+        files = {art_assets.GDT: b"fixture"}
+        write(self.project, "gameplay/usermap.info", "fixture")
+        for _, args, _ in build_windows._commands(self.root, "english", False):
+            write(self.root, args[0].relative_to(self.root), b"fixture")
+        with patch.object(art_assets, "convert", return_value=files), patch("subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, "Stage the current"):
+                build_windows.build(self.root)
+            stage.stage(self.root, apply=True)
+            before = file_tree(self.root.parent)
+            self.assertEqual(build_windows.main(["--bo3", str(self.root)]), 0)
+            self.assertEqual(before, file_tree(self.root.parent))
+            write(self.root, stage.GSC, b"modified server")
+            with self.assertRaisesRegex(ValueError, "Local edits"):
+                build_windows.build(self.root, apply=True)
+            run.assert_not_called()
 
     def empty_tools(self):
         root = self.root.parent / "Tools 455130"

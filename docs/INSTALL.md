@@ -93,6 +93,23 @@ Open the staged map from the Launcher. The generated file should have a single w
 
 ## 4. Compile and launch
 
+### Build from PowerShell
+
+After **staging**, close the game, Launcher, Radiant and APE. Stay signed into the Windows desktop. The [Windows build helper](../tools/build_windows.py) uses the local asset database, compiler, lighting exporter and linker. Run the first command for a read-only preview, then use the second to build and install.
+
+```powershell
+py -3 tools/build_windows.py --bo3 "$BO3" --game "$Game"
+py -3 tools/build_windows.py --bo3 "$BO3" --game "$Game" --apply
+```
+
+The default is high lighting quality and English. For faster iteration use `--quick`. Use `--language` for another installed game language and repeat any `--prefabs` override used with the stager. If Radiant asks to save the generated map after exporting, choose **No**. Keep the window open until the linker finishes. Logs go in `build/native` in the source checkout. The helper checks the staged inputs, return codes, log errors, fresh map, navmesh, lighting and fastfile outputs, then compares the local package files by SHA-256. See the manual workflow below if a different tools version produces other filenames.
+
+With separate Steam directories, the helper verifies the new package before moving an existing recognized Neighbors copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
+
+The helper was tested with simulated build products. The underlying native tool commands ran in the earlier Windows playtest. After a successful install, skip to [Start a match](#start-a-match).
+
+### Manual build
+
 In Mod Tools Launcher select **zm_neighbors**, enable **Compile** (Full), **Light**, and **Link**, then select **Build**. Use a lower lighting quality for iteration and increase it for final checks. Resolve the first meaningful compiler or linker error before continuing. The [Launcher build reference](https://icegrenade.co.uk/guides?s=linker-building) explains which stages are needed after a change. Re-link after GSC-only changes. Recompile, light and link after geometry changes.
 
 When building from a terminal, follow [Treyarch’s Launcher](https://github.com/TreyarchGames/ModLauncher/blob/master/mlMainWindow.cpp). Run each executable from its own directory. In particular, `cod2map64.exe` needs the settings in `bin` to build ground navigation. Check that the build wrote a nonempty `zm_neighbors_navmesh.hkt` and `zm_neighbors.led` under `share/raw/maps/zm`. The flying-unit navigation volume can be empty. Run Radiant in a signed-in Windows desktop session. If it asks to save the generated source after a successful lighting export, keep the staged source unchanged unless you intentionally made edits.
@@ -152,6 +169,8 @@ if (!(Test-Path -LiteralPath $Info)) {
 
 The [map descriptor](../gameplay/usermap.info) sits next to the `zone` folder in the game installation. It supplies a title, a description and a four-player limit for [local map selection](https://steamcommunity.com/sharedfiles/filedetails/?id=3737598953). Leave existing metadata alone if you have customized it.
 
+### Start a match
+
 With Steam open, start a local match from PowerShell. If Steam asks about custom arguments, check that they match the two map options below.
 
 ```powershell
@@ -160,7 +179,7 @@ Start-Process -FilePath "$Game\BlackOps3.exe" -WorkingDirectory $Game -ArgumentL
 
 For a co-op test, first install the same build on each PC. Launch BO3 normally, open **Zombies → Private Game** and look for **Neighbors** or **zm_neighbors** in map selection. Invite the other players after selecting the map. [Treyarch’s guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) describes the separate map list and Mods menu. The local build has no Workshop download. Only the direct solo launch has been verified.
 
-The playable copy is independent of the staged source when the folders are separate. For a new build, move the previous local `zm_neighbors` folder to a safe location outside `usermaps` and repeat the copy. To remove that copy, close BO3 and move only that local map folder out of `usermaps`. The [template restore](#restore-or-update) operates in the tools root.
+The playable copy is independent of the staged source when the folders are separate. For manual updates, move the previous local `zm_neighbors` folder to a safe location outside `usermaps` and repeat the copy. To remove that copy, close BO3 and move only that local map folder out of `usermaps`. The [template restore](#restore-or-update) operates in the tools root.
 
 Test first with developer logging enabled if available. Look for undefined functions, missing assets, invalid entities, light leaks, missing probes and navigation errors. The [console reference](https://icegrenade.co.uk/guides?s=console-commands) describes local developer mode. Keep generated fastfiles and other build output on the build machine.
 
