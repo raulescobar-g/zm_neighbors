@@ -114,6 +114,14 @@ def prism(bounds: Sequence[float], material: str, form: str, *, key: str) -> str
         # Cross-section through the rear glass, roof and windshield, in Z/X.
         axis = 1
         polygon = [(0, 0), (1, 0.21), (1, 0.76), (0, 1)]
+    elif form == "ramp_x":
+        # Rising east. The profile is in Z/X, extruded along Y.
+        axis = 1
+        polygon = [(0, 0), (1, 1), (0, 1)]
+    elif form == "ramp_y":
+        # Rising north. The profile is in Y/Z, extruded along X.
+        axis = 0
+        polygon = [(0, 0), (1, 0), (1, 1)]
     elif form in ("round_x", "round_y", "round_z"):
         axis = "xyz".index(form[-1])
         polygon = [

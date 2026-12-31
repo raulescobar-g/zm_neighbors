@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from pathlib import Path
 
 if __package__:
-    from . import iwmap
+    from . import entries, iwmap
 else:
+    import entries
     import iwmap
 
 
@@ -105,17 +105,17 @@ def door_sides(door):
 def validate(data: dict) -> None:
     _fields(
         data,
-        {"version", "starts", "zones", "doors", "wallbuys", "perks", "power", "box", "pap", "quest"},
+        {"version", "starts", "zones", "doors", "wallbuys", "perks", "power", "box", "pap", "wunderfizz", "jukebox", "windows"},
         "gameplay",
     )
-    if type(data["version"]) is not int or data["version"] != 3:
-        raise ValueError("Expected version 3 markers. See docs/markers.md.")
+    if type(data["version"]) is not int or data["version"] != 6:
+        raise ValueError("Expected version 6 markers. See docs/markers.md.")
 
     zones = {}
     feet = {}
     for i, zone in enumerate(_items(data["zones"], "zones", count=len(ZONES))):
         where = f"zones[{i}]"
-        _fields(zone, {"name", "bounds", "spawns"}, where)
+        _fields(zone, {"name", "bounds", "dog_spawns"}, where)
         name = zone["name"]
         if not isinstance(name, str) or name not in ZONES or name in zones:
             raise ValueError(f"{where}: unknown or duplicate zone {name!r}")
@@ -128,8 +128,8 @@ def validate(data: dict) -> None:
                 if any(_touches(b, prior) for prior in boxes):
                     raise ValueError(f"{name}.bounds[{j}] overlaps zone {other}")
         zones[name] = bounds
-        for j, spawn in enumerate(_items(zone["spawns"], f"{name}.spawns", minimum=2)):
-            label = f"{name}.spawns[{j}]"
+        for j, spawn in enumerate(_items(zone["dog_spawns"], f"{name}.dog_spawns", minimum=2)):
+            label = f"{name}.dog_spawns[{j}]"
             point = _placement(spawn, label)
             if not _inside(point, bounds):
                 raise ValueError(f"{label} lies outside {name}")
@@ -137,6 +137,28 @@ def validate(data: dict) -> None:
             if key in feet:
                 raise ValueError(f"{label} coincides with {feet[key]}")
             feet[key] = label
+
+    available = {entry.name: entry.zone for entry in entries.WINDOWS}
+    for index, window in enumerate(_items(data["windows"], "windows", count=len(available))):
+        where = f"windows[{index}]"
+        _fields(window, {"id", "origin", "yaw", "zone"}, where)
+        key = window["id"]
+        if not isinstance(key, str) or key not in available or available.pop(key) != window["zone"]:
+            raise ValueError(f"{where} does not identify a unique window in its zone")
+        coordinates(window["origin"], where + ".origin")
+        _number(window["yaw"], where + ".yaw")
+        if window["yaw"] not in entries.DIRECTIONS:
+            raise ValueError(f"{where} must face into the room on a cardinal axis")
+        if not _inside(entries.local(window, 0, -36, 4), zones[window["zone"]]):
+            raise ValueError(f"{where} has no landing in its zone")
+        for side, depth in entries.lanes(window):
+            pos = entries.local(window, side, depth, 4)
+            coord = iwmap.vector(pos)
+            if coord in feet or any(_inside(pos, bounds) for bounds in zones.values()):
+                raise ValueError(f"{where} exterior spawn is occupied or inside a playable zone")
+            feet[coord] = where
+    if available:
+        raise ValueError("Missing window entries")
 
     starts = []
     for i, start in enumerate(_items(data["starts"], "starts", count=4)):
@@ -146,7 +168,7 @@ def validate(data: dict) -> None:
         if any(math.dist(point, prior) < 40 for prior in starts):
             raise ValueError(f"starts[{i}] must be at least 40 units from the other starts")
         if iwmap.vector(point) in feet:
-            raise ValueError(f"starts[{i}] coincides with a zombie riser")
+            raise ValueError(f"starts[{i}] coincides with a dog spawn")
         starts.append(point)
 
     seen = set()
@@ -159,8 +181,8 @@ def validate(data: dict) -> None:
             raise ValueError(f"{where}: unknown or duplicate connection {pair}")
         seen.add(pair)
         cost = door["cost"]
-        if type(cost) is not int or not 0 <= cost <= 2147483647 or (cost == 0) != (LINKS[pair] == "return"):
-            raise ValueError(f"{where}.cost must be positive for purchases and zero only for the return")
+        if type(cost) is not int or not 0 < cost <= 2147483647:
+            raise ValueError(f"{where}.cost must be a positive integer")
         gate = coordinates(door["bounds"], f"{where}.bounds", 6)
         trigger = coordinates(door["trigger"], f"{where}.trigger", 6)
         if not _touches(gate, trigger):
@@ -170,6 +192,11 @@ def validate(data: dict) -> None:
             if not any(_touches(side, b) for b in zones[name] for side in sides):
                 raise ValueError(f"{where}.trigger does not reach {name}")
         interactions.append((where, trigger))
+
+    for role, zone in (("wunderfizz", "zone_unit_2a"), ("jukebox", "zone_unit_2b")):
+        point = _placement(data[role], role)
+        if data[role]["yaw"] != 0 or not _inside(point, zones[zone]):
+            raise ValueError(f"{role} must face east in {zone}")
 
     _fields(data["perks"], PERKS, "perks")
     for role, marker in placements(data).items():
@@ -187,25 +214,6 @@ def validate(data: dict) -> None:
         }[role]
         if not _inside(point, zones[expected]):
             raise ValueError(f"{role} lies outside {expected}")
-
-    labels = set()
-    for i, device in enumerate(_items(data["quest"], "quest", count=5)):
-        where = f"quest[{i}]"
-        _fields(device, {"label", "origin", "trigger"}, where)
-        label = device["label"]
-        if (
-            not isinstance(label, str)
-            or not re.fullmatch(r"[a-zA-Z0-9 .'-]{1,40}", label)
-            or not label.strip()
-            or label.strip().lower() in labels
-        ):
-            raise ValueError(f"{where}.label must be a distinct safe name (see docs/markers.md)")
-        labels.add(label.strip().lower())
-        coordinates(device["origin"], f"{where}.origin")
-        trigger = coordinates(device["trigger"], f"{where}.trigger", 6)
-        if not any(_touches(trigger, b) for bounds in zones.values() for b in bounds):
-            raise ValueError(f"{where}.trigger lies outside the playable zones")
-        interactions.append((where, trigger))
 
     for i, (label, trigger) in enumerate(interactions):
         for other, prior in interactions[:i]:
@@ -259,7 +267,12 @@ def door_brushes(key, bounds):
         yield panel("hinge", high - rim, high, z, h, "nb_frame")
         yield panel("kick", latch, high - rim, z, kick, "nb_frame")
         yield panel("top", latch, high - rim, header, h, "nb_frame")
-        yield panel("window", latch, high - rim, kick, header, iwmap.WINDOW_GLASS)
+        # Both panes and the meeting rail move as one. Nothing remains in
+        # the middle of the opening after the stock purchase.
+        center = (low + high) / 2
+        yield panel("glass_left", latch, center - 2, kick, header, iwmap.WINDOW_GLASS)
+        yield panel("meeting", center - 2, center + 2, kick, header, "nb_frame")
+        yield panel("glass_right", center + 2, high - rim, kick, header, iwmap.WINDOW_GLASS)
         plate = z + height * 0.35
         length = height * 0.09
         yield panel("lower", low, latch, z, plate, "nb_frame")
@@ -274,7 +287,7 @@ def door_brushes(key, bounds):
 
     # Keep the jambs, wood panels and glass within the same clearance envelope
     # used by the route tests. Glazing leaves a view through to the next room.
-    panels = 3 if key == "kitchen" else 1
+    panels = 3 if key == "kitchen" else (2 if width >= 80 else 1)
     rim = min(3, width / (panels * 8))
     for i in range(panels):
         a, b = low + width * i / panels, low + width * (i + 1) / panels
@@ -307,14 +320,16 @@ def gameplay_entities(data, factory):
                 },
             )
 
-    # This actor is a factory. The live pack enters through the dog_location
-    # structs selected by the stock zone manager, never at the factory itself.
+    # The base ZM template can schedule dogs even without a dog actor.
+    # Give stock dog logic its factory and a location table for every zone.
+    first = data["windows"][0]
     yield iwmap.entity(
-        "neighbors/malik/factory",
+        "neighbors/dogs/factory",
         "actor_spawner_zm_factory_zombie_dog",
         {
-            **transform(data["zones"][0]["spawns"][0]),
-            "targetname": "nb_malik_factory",
+            "origin": iwmap.vector(entries.local(first, 0, 93, 4)),
+            "angles": iwmap.vector((0, first["yaw"], 0)),
+            "targetname": "nb_dog_factory",
             "script_noteworthy": "zombie_dog_spawner",
             "model": "zombie_wolf",
             "count": "9999",
@@ -325,6 +340,7 @@ def gameplay_entities(data, factory):
 
     for zone in data["zones"]:
         name = zone["name"]
+        windows = [win for win in data["windows"] if win["zone"] == name]
         targets = name + "_spawners"
         for i, bounds in enumerate(zone["bounds"]):
             yield brush_entity(
@@ -345,40 +361,41 @@ def gameplay_entities(data, factory):
                 if k not in ("classname", "target", "targetname", "origin", "angles", "killtarget")
             }
             fields.update(
-                transform(zone["spawns"][0]),
+                transform({"origin": entries.local(windows[0], 0, 104, 4), "yaw": windows[0]["yaw"]}),
                 targetname=targets,
                 script_noteworthy="zombie_spawner",
                 count="9999",
                 script_forcespawn="1",
             )
             yield iwmap.entity("neighbors/" + name + "/factory", factory["classname"], fields)
-        for i, spawn in enumerate(zone["spawns"]):
-            # Reuse the same clear, tested floor footprints. The stock
-            # round tracker activates just one class of spawn at a time.
+        for i, spawn in enumerate(zone["dog_spawns"]):
             yield iwmap.entity(
-                f"neighbors/{name}/malik/{i}",
+                f"neighbors/{name}/dog/{i}",
                 "script_struct",
                 {**transform(spawn), "targetname": targets, "script_noteworthy": "dog_location"},
             )
-            yield iwmap.entity(
-                f"neighbors/{name}/riser/{i}",
-                "script_struct",
-                {
-                    **transform(spawn),
-                    "targetname": targets,
-                    "script_string": "find_flesh",
-                    "script_noteworthy": "riser_location",
-                },
-            )
+        for win in windows:
+            for i, (side, depth) in enumerate(entries.lanes(win)):
+                yield iwmap.entity(
+                    f"neighbors/window/{win['id']}/{i}",
+                    "script_struct",
+                    {
+                        "origin": iwmap.vector(entries.local(win, side, depth, 4)),
+                        "angles": iwmap.vector((0, win["yaw"], 0)),
+                        "targetname": targets,
+                        "script_string": "nb_w_" + win["id"],
+                        "script_noteworthy": "spawn_location",
+                    },
+                )
 
     for door in data["doors"]:
         key = LINKS[door["from"], door["to"]]
         target = "nb_" + key
         bounds = door["bounds"]
         # Ground-floor purchases must never finish inside an upstairs flat.
-        # Upper doors lift past the roof. The return is deleted by the quest.
+        # Upper doors lift past the roof.
         lift = bounds[5] - bounds[2] + 4
-        if bounds[2] == 0 and key != "return":
+        if bounds[2] == 0:
             lift = -lift
         yield iwmap.entity(
             "neighbors/" + target,
@@ -390,27 +407,14 @@ def gameplay_entities(data, factory):
             },
             door_brushes(key, bounds),
         )
-        if key == "return":
-            trigger = {"targetname": "nb_return_hint"}
-        else:
-            trigger = {
-                "targetname": "zombie_door",
-                "target": target,
-                "script_flag": "nb_open_" + key,
-                "zombie_cost": str(door["cost"]),
-            }
         # A use trace to the middle of the closed slab can hit the door
         # itself. Both approaches target one mover and one stock purchase.
-        trigger["cursorhint"] = "HINT_ACTIVATE"
+        trigger = {
+            "targetname": "zombie_door",
+            "target": target,
+            "script_flag": "nb_open_" + key,
+            "zombie_cost": str(door["cost"]),
+            "cursorhint": "HINT_ACTIVATE",
+        }
         for side, use in enumerate(door_sides(door)):
             yield brush_entity(f"{target}/use/{side}", "trigger_use", trigger, use, "trigger")
-
-    for i, device in enumerate(data["quest"], 1):
-        name = f"nb_device_{i}"
-        yield brush_entity(
-            name,
-            "trigger_use",
-            {"targetname": name, "script_string": device["label"]},
-            device["trigger"],
-            "trigger",
-        )

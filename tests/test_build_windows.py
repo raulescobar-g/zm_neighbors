@@ -52,6 +52,9 @@ class WindowsBuild(unittest.TestCase):
         for _, args, _ in self.commands:
             write(args[0], b"placeholder")
         self.calls = []
+        checker = patch.object(native.check_navmesh, "check")
+        self.check_nav = checker.start()
+        self.addCleanup(checker.stop)
         for stub in (patch.object(stage, "PROJECT", self.work), redirect_stdout(StringIO())):
             stub.__enter__()
             self.addCleanup(stub.__exit__, None, None, None)
@@ -87,6 +90,9 @@ class WindowsBuild(unittest.TestCase):
         old = native._existing(self.game)
         self.build(self.game)
         self.assertEqual(self.calls, ["index", "compile", "light", "link"])
+        self.check_nav.assert_called_once_with(
+            self.root / (native.RAW + "_navmesh.hkt"), self.work / "data/gameplay.json"
+        )
         self.assertEqual(len(native._existing(self.game)), 11)
         self.assertEqual((self.installed / "usermap.info").read_bytes(), self.info.read_bytes())
         self.assertEqual(native._package(self.installed / "zone"), native._package(self.zone))
@@ -95,6 +101,16 @@ class WindowsBuild(unittest.TestCase):
         self.assertEqual(native._package(backups[0], installed=True), old)
         self.assertFalse((self.root / stage.LOCK).exists())
         self.assertEqual(len(list((self.work / "build/native").glob("*.log"))), 4)
+
+    def test_disconnected_stairs_stop_before_lighting_or_install(self):
+        link(self.installed / "zone", b"previous")
+        before = native._existing(self.game)
+        self.check_nav.side_effect = ValueError("no direct path down the courtyard stairs")
+        with self.assertRaisesRegex(ValueError, "courtyard stairs"):
+            self.build(self.game)
+        self.assertEqual(self.calls, ["index", "compile"])
+        self.assertEqual(native._existing(self.game), before)
+        self.assertFalse((self.root / stage.LOCK).exists())
 
     def test_first_install_repeat_and_preservation_of_edits(self):
         link(self.zone, b"first")

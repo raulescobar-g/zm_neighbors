@@ -18,9 +18,10 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 if __package__:
-    from . import stage
+    from . import check_navmesh, stage
     from .stage_map import safe_path
 else:
+    import check_navmesh
     import stage
     from stage_map import safe_path
 
@@ -59,17 +60,34 @@ def _check_idle():
 
 
 def _staged(root):
-    """Require the complete install, including the unmodified server script."""
+    """Require the complete install, including both scripts and all box pairs."""
     current = {key: stage._read(root, key) for key in stage.TARGETS}
     base, record = stage._load_backup(root, current)
-    if not record or record["version"] != 2 or not record.get("generated"):
+    if not record or record["version"] != stage.VERSION or not record.get("generated"):
         raise ValueError("Stage the current project with tools/stage.py --apply first.")
     for key in stage.TARGETS:
         if stage._digest(current[key]) != record["files"][key]["staged"]:
             raise ValueError(f"Not fully staged: {key}")
-    clean = stage.patch_gsc(stage.unpack(base[stage.GSC]))
-    if stage.repack(clean, base[stage.GSC]) != current[stage.GSC]:
-        raise ValueError("The staged scripts differ from this checkout. Restore and stage again.")
+    for key, patch in ((stage.GSC, stage.patch_gsc), (stage.CSC, stage.patch_csc), (stage.ZONE, stage.patch_zone)):
+        clean = patch(stage.unpack(base[key]))
+        if stage.repack(clean, base[key]) != current[key]:
+            raise ValueError(f"The staged {key} differs from this checkout. Restore and stage again.")
+    for key, data in stage.weapon_assets.files().items():
+        if record["generated"].get(key) != stage._digest(data):
+            raise ValueError(f"Missing or outdated Mystery Box asset: {key}")
+    # The selector's script only includes duration and alias. A different
+    # recording of exactly the same length must still force a clean re-stage.
+    music = stage.music_assets
+    local = music.library(stage.PROJECT)
+    expected_audio = {}
+    if local:
+        header = stage.unpack(stage._read(root, music.ALIAS_DIR + "/user_aliases.csv")).partition("\n")[0]
+        expected_audio[music.CSV] = stage._digest(music.aliases(header, local))
+        for slot, (path, _) in local.items():
+            expected_audio[f"{music.FOLDER}/{music.SONGS[slot]}.wav"] = _hash(path)
+    staged_audio = {k: v for k, v in record["generated"].items() if k in music.TARGETS}
+    if staged_audio != expected_audio:
+        raise ValueError("The jukebox library changed. Restore and stage again.")
     for key, expected in record["generated"].items():
         if _hash(safe_path(root, key)) != expected:
             raise ValueError(f"Changed staged asset: {key}")
@@ -289,6 +307,8 @@ def build(root, *, game=None, language="english", quick=False, apply=False, pref
             if operation in ("index", "link"):
                 _staged(root)
             _run_step(root, operation, args, products, logs / f"{stamp}-{operation}.log")
+            if operation == "compile":
+                check_navmesh.check(safe_path(root, RAW + "_navmesh.hkt"), stage.PROJECT / "data/gameplay.json")
         _staged(root)
         _check_idle()
         zone = safe_path(root, MAP_DIR + "/zone")

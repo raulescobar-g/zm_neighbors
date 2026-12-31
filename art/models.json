@@ -201,12 +201,12 @@
   "escape_rail": {
     "pivot": [
       540.0,
-      249.0
+      254.0
     ],
     "models": [
       "nb_escape_rail"
     ],
-    "triangles": 4544
+    "triangles": 5184
   },
   "fan_east": {
     "pivot": [
@@ -694,13 +694,13 @@
   },
   "stair_rail": {
     "pivot": [
-      290.0,
+      288.0,
       -133.0
     ],
     "models": [
       "nb_stair_rail"
     ],
-    "triangles": 1824
+    "triangles": 2048
   },
   "standing_lamp": {
     "pivot": [

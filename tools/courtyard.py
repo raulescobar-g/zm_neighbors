@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 if __package__:
-    from .level import CEILING, HEAD, SCALE, STOREY, WallRun, park_door, partition
+    from .level import CEILING, DX, DY, FRONT_1B, FRONT_2A, FRONT_2B, HEAD, SCALE, STOREY, WallRun, park_door, partition
 else:
-    from level import CEILING, HEAD, SCALE, STOREY, WallRun, park_door, partition
+    from level import CEILING, DX, DY, FRONT_1B, FRONT_2A, FRONT_2B, HEAD, SCALE, STOREY, WallRun, park_door, partition
 
 # Each segment records endpoints and clear apertures in local plan space.
 # A parked door also records the high-jamb hinge flag and opening direction.
@@ -16,7 +16,7 @@ UNIT_1B = [
     (141.5, 371.25, 275.5, 371.25, []),
     (141.5, 358, 141.5, 371.25, []),
     (0, 358, 141.5, 358, []),
-    (0, 0, 0, 358, [(37, 91, "window"), (113, 153, "gate"), (263, 305, "window")]),
+    (0, 0, 0, 358, [(32, 81, "window"), (*FRONT_1B, "gate"), (263, 305, "window")]),
     (151, 0, 151, 147, [(72, 112, "door", False, -1)]),
     (151, 147, 275.5, 147, [(206, 240, "door", True, 1)]),
     (187, 147, 187, 245, [(188, 222, "door")]),
@@ -25,7 +25,7 @@ UNIT_1B = [
     (0, 245, 145, 245, [(39, 97, "door")]),
 ]
 UNIT_2A = [
-    (0, 0, 270.5, 0, [(18, 77, "window"), (162, 206, "gate")]),
+    (0, 0, 270.5, 0, [(18, 77, "window"), (*FRONT_2A, "gate")]),
     (270.5, 0, 270.5, 350, [(124, 200, "window")]),
     (0, 350, 270.5, 350, [(33, 84, "window")]),
     (0, 0, 0, 350, [(47, 99, "window")]),
@@ -120,29 +120,42 @@ def rail(level, x, y, u, v, z):
                 bar(center - 0.34, center + 0.34, 5, 51, "steel", 0.34)
 
 
+RISERS = 24
+MAIN_FOOT = 186
+MAIN_TREAD = 8
+MAIN_LANDING = MAIN_FOOT + (RISERS + 1) * MAIN_TREAD
+ESCAPE_TOP = 182
+ESCAPE_TREAD = 6
+ESCAPE_FOOT = ESCAPE_TOP + RISERS * ESCAPE_TREAD
+
+
 def stairs(level):
-    """Twenty evenly spaced risers in each flight. Treads remain actual geometry."""
+    """Keep the tread noses flush with one continuous collision plane per flight."""
     level.group = "court/main stairs"
-    # A flush metal nosing makes the tread edges visible on the way down.
+    # The first run is over the courtyard paving. The last one is flush
+    # with the upper landing. The walking plane rises 192 in 288 units.
     lip = 0.75
-    for i in range(20):
-        x, top = 224 + 6 * i, round(STOREY * (i + 1) / 20)
-        level.add("cement", x, -165, 0, x + 6, -101, top - 2)
+    rise = STOREY / RISERS
+    level.add("clip", MAIN_FOOT, -165, 0, MAIN_LANDING - MAIN_TREAD, -101, STOREY, "ramp_x")
+    for i in range(1, RISERS + 1):
+        x, top = MAIN_FOOT + MAIN_TREAD * i, rise * i
+        end = x + MAIN_TREAD
+        level.add("cement", x, -165, 0, end, -101, top - 2)
         level.add("nosing", x, -165, top - 2, x + lip, -101, top)
-        level.add("tread", x + lip, -165, top - 2, x + 6, -101, top)
-        level.add("limestone", x, -101, 0, x + 6, -97, min(top, STOREY - 13))
+        level.add("tread", x + lip, -165, top - 2, end, -101, top)
+        level.add("limestone", x, -101, 0, end, -97, min(top, STOREY - 13))
     # Keep the opening above the sloping rail clear for daylight from the
     # garden. A continuous clip stops shortcuts across the side of the stair.
-    level.add("clip", 224, -101, 0, 344, -97, STOREY - 12)
-    level.add("cement", 344, -165, STOREY - 12, 446, -101, STOREY)
+    level.add("clip", MAIN_FOOT, -101, 0, MAIN_LANDING, -97, STOREY - 12)
+    level.add("cement", MAIN_LANDING, -165, STOREY - 12, 446, -101, STOREY)
     level.add("tread", 124.25, -101, STOREY - 12, 446, -6, STOREY)
     level.add("cement", 124.25, -6, STOREY - 12, 270.5, 0, STOREY)
     level.add("ceiling", 124.25, -101, STOREY - 13, 446, -6, STOREY - 12)
-    level.add("ceiling", 344, -165, STOREY - 13, 446, -101, STOREY - 12)
-    rail(level, 124.25, -99, 344, -99, STOREY)
+    level.add("ceiling", MAIN_LANDING, -165, STOREY - 13, 446, -101, STOREY - 12)
+    rail(level, 124.25, -99, MAIN_LANDING, -99, STOREY)
     rail(level, 275, -8, 446, -8, STOREY)
     rail(level, 124.25, -101, 124.25, -6, STOREY)
-    rail(level, 344, -163, 446, -163, STOREY)
+    # The window wall guards the high landing.
 
     level.group = "return/fire escape"
     # The balcony projects over the radio room. A continuous clip follows
@@ -151,19 +164,23 @@ def stairs(level):
     # their handrails cannot show through the bedroom wall.
     rail(level, 493.5, 173, 510, 173, STOREY)
     rail(level, 570, 173, 587, 173, STOREY)
-    level.add("tread", 510, 175, STOREY - 12, 570, 189, STOREY)
-    level.add("tread", 510, 309, -12, 570, 353, 0)
-    rail(level, 510, 175, 510, 189, STOREY)
-    rail(level, 570, 175, 570, 189, STOREY)
-    rail(level, 510, 309, 510, 347, 0)
-    rail(level, 570, 309, 570, 347, 0)
-    for i in range(20):
-        y, top = 189 + 6 * i, STOREY - round(STOREY * (i + 1) / 20)
-        level.add("ribbed", 510, y, -45, 570, y + 6, top - 2)
-        level.add("tread", 510, y, top - 2, 570, y + 6 - lip, top)
-        level.add("nosing", 510, y + 6 - lip, top - 2, 570, y + 6, top)
+    # Clear the band over the ground floor wall before descending. Plan Y
+    # increases south, so this flight rises along positive world Y.
+    level.add("tread", 510, 175, STOREY - 12, 570, ESCAPE_TOP, STOREY)
+    for x in (510, 570):
+        rail(level, x, 175, x, ESCAPE_TOP, STOREY)
+    level.add("clip", 510, ESCAPE_TOP, 0, 570, ESCAPE_FOOT, STOREY, "ramp_y")
+    level.add("tread", 510, ESCAPE_FOOT, -12, 570, 353, 0)
+    rail(level, 510, ESCAPE_FOOT, 510, 347, 0)
+    rail(level, 570, ESCAPE_FOOT, 570, 347, 0)
+    for i in range(RISERS):
+        y, top = ESCAPE_TOP + ESCAPE_TREAD * i, STOREY - rise * (i + 1)
+        end = y + ESCAPE_TREAD
+        level.add("ribbed", 510, y, -45, 570, end, top - 2)
+        level.add("tread", 510, y, top - 2, 570, end - lip, top)
+        level.add("nosing", 510, end - lip, top - 2, 570, end, top)
         for x in (510, 570):
-            level.add("clip", x - 1.5, y, top, x + 1.5, y + 6, top + 176)
+            level.add("clip", x - 1.5, y, top, x + 1.5, end, top + 176)
     for x in (510, 570):
         level.add("steel", x - 2, 297, -45, x + 2, 301, 130)
         level.add("luminous", x - 2, 297, 130, x + 2, 301, 143)
@@ -175,25 +192,26 @@ def outdoors(level):
     level.add("pavers", 124.25, -165, -12, 446, -6, 0)
     level.add("pavers", 276.5, -6, -12, 446, 185, 0)
     # Walkable door sills between the two buildings and the courtyard.
-    level.add("tread", 446, -70, -12, 452, -30, 0)
-    level.add("tread", 446, -70, STOREY - 12, 452, -30, STOREY)
+    for (start, end), z in ((FRONT_1B, 0), (FRONT_2B, STOREY)):
+        level.add("tread", DX - 6, DY + start, z - 12, DX, DY + end, z)
     # Keep the garden perimeter solid even where a body could mantle a wall.
     for x, y, u, v in [
         (118.25, -171, 124.25, -6),
-        (124.25, -171, 446, -165),
-        (276.5, 185, 452, 191),
+        (124.25, -171, MAIN_LANDING, -165),
         (446, 175, 452, 185),
     ]:
         level.add("brick", x, y, -12, u, v, 99)
         level.add("cement", x - 0.5, y - 0.5, 99, u + 0.5, v + 0.5, 106)
         level.add("clip", x, y, 106, u, v, 396)
+    level.add("brick", MAIN_LANDING, -171, -12, 446, -165, 99)
+    level.add("cement", MAIN_LANDING, -171.5, 99, 446, -164.5, 106)
     # Horizontal timber slats tie the garden boundary to the oak door frames.
-    for start, end in ((124.5, 223), (345, 445)):
+    for start, end in ((124.5, MAIN_FOOT - 1), (MAIN_LANDING + 1, 445)):
         for i in range(10):
             level.add("oak", start, -164.8, i * 9 + 5, end, -163.9, i * 9 + 12.5)
     # The high side of the main stair needs protection above the garden wall.
-    rail(level, 224, -165, 344, -165, STOREY)
-    level.add("cement", 224, -170, 106, 344, -165, STOREY)
+    rail(level, MAIN_FOOT, -165, MAIN_LANDING, -165, STOREY)
+    level.add("cement", MAIN_FOOT, -170, 106, MAIN_LANDING, -165, STOREY)
     for x in (131, 180, 263, 347, 424):
         level.add("outside", x - 3, -172, 0, x + 3, -161, 134)
         level.add("steel", x - 4, -173, 134, x + 4, -160, 138)
@@ -216,7 +234,7 @@ def outdoors(level):
     stairs(level)
     level.group = "court/background"
     level.add("slab", 276.5, 191, -61, 776, 347, -49)
-    for x in (317, 740):
+    for x in (467, 740):
         level.add("cement", x, 211, -49, x + 29, 274, -40)
         for z in range(-39, 9, 10):
             level.add("rust", x + 1, 212, z - 1, x + 28, 273, z + 7)
@@ -293,7 +311,7 @@ def roofs(level):
         (446, -189, 733.5, 181),
         (587.5, 181, 733.5, 194.25),
         (276.5, 347, 591, 496),
-        (510, 309, 570, 347),
+        (510, ESCAPE_FOOT, 570, 347),
     ):
         level.add("outside", x, y, -96, u, v, -12)
     level.group = "court/floor bands"
@@ -370,9 +388,9 @@ def roofs(level):
         level.add("steel", x - 1.5, y - 1.5, 0, x + 1.5, y + 1.5, 377, "round_z")
         for z in (16, 138, 210, 325):
             level.add("rust", x - 2, y - 2, z, x + 2, y + 2, z + 5, "round_z")
-    for x in (146, 224, 296, 368, 440, 512, 579):
+    for x in (146, 216, 296, 368, 440, 512, 579):
         level.add("outside", x - 3, 496, -43, x + 3, 499, 179)
         level.add("steel", x - 4, 496, 136, x + 4, 500, 180)
-    for x in (183, 331, 476):
+    for x in (183, 402, 476):
         level.add("steel", x - 13, 496, 89, x + 13, 500, 108)
         level.add("ribbed", x - 11, 500, 91, x + 11, 501, 106)

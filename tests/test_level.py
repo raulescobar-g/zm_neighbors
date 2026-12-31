@@ -31,6 +31,20 @@ class GeneratedLevel(unittest.TestCase):
         cls.source = (ROOT / build.OUTPUT).read_text(encoding="ascii")
         cls.map = stage_map.read_art(cls.source)
 
+    def test_coffee_tables_and_chairs_cannot_be_used_as_perches(self):
+        caps = [s for s in self.scene.solids if s.surface == "no_perch"]
+        self.assertEqual(level.MATERIALS["no_perch"], "clip_player")
+        self.assertEqual(Counter(s.label.split("/")[0] for s in caps),
+                         {"unit_1a": 5, "unit_1b": 1, "unit_2a": 1, "unit_2b": 1})
+        for cap in caps:
+            unit = cap.label.split("/")[0]
+            floor = level.STOREY if unit.startswith("unit_2") else 0
+            x, y, z, u, v, top = cap.bounds
+            self.assertEqual(top, floor + level.CEILING[unit])
+            self.assertTrue(any(s.surface == "clip" and s.bounds == (x, y, floor, u, v, z)
+                                for s in self.scene.solids))
+        self.assertEqual(self.source.count(") clip_player "), 6 * (len(caps) + len(self.data["windows"])))
+
     def test_reproducible_editable_output(self):
         self.assertEqual(self.source, build.serialize(self.scene))
         self.assertEqual(self.source, build.serialize(build.build_level()))
@@ -62,8 +76,12 @@ class GeneratedLevel(unittest.TestCase):
         self.assertEqual(len(blocks), len(self.scene.solids))
         for solid, block in zip(self.scene.solids, blocks, strict=True):
             faces = FACE.findall(block)
-            self.assertEqual(len(faces), 10 if solid.form.startswith("round_") else 6)
+            ramp = solid.form.startswith("ramp_")
+            self.assertEqual(len(faces), 5 if ramp else 10 if solid.form.startswith("round_") else 6)
             mid = [(solid.bounds[i] + solid.bounds[i + 3]) / 2 for i in range(3)]
+            if ramp:
+                # The center of a wedge's bounding box lies on the incline.
+                mid[2] = (mid[2] + solid.bounds[2]) / 2
             for a, b, c, material, suffix in faces:
                 self.assertEqual(material, level.MATERIALS[solid.surface])
                 self.assertEqual(suffix, iwmap.face_suffix(material))
@@ -102,7 +120,7 @@ class GeneratedLevel(unittest.TestCase):
             self.assertEqual(volume.brushes, 1)
             self.assertIn(") " + material + " ", volume.raw)
             for zone in self.data["zones"]:
-                self.assertTrue(all(nav.contains(s["origin"], bounds) for s in zone["spawns"]))
+                self.assertTrue(all(nav.contains(s["origin"], bounds) for s in zone["dog_spawns"]))
         self.assertEqual(self.map.world.fields["ssi"], "default_day")
         self.assertEqual(self.map.world.fields["skyboxmodel"], "skybox_default_day")
         self.assertEqual(counts["misc_volume_decal"], 0)
@@ -115,7 +133,10 @@ class GeneratedLevel(unittest.TestCase):
             self.assertTrue(nav.contains(point, build.SKY))
             self.assertFalse(
                 any(
-                    all(s.bounds[k] < point[k] < s.bounds[k + 3] for k in range(3)) for s in self.scene.solids
+                    all(s.bounds[k] < point[k] < s.bounds[k + 3] for k in range(2))
+                    and s.bounds[2] < point[2] < s.top_at(*point[:2])
+                    # Player-only volumes are transparent to light and probes.
+                    for s in self.scene.solids if s.surface != "no_perch"
                 ),
                 f"Emitter in a solid: {point}",
             )
@@ -147,19 +168,35 @@ class GeneratedLevel(unittest.TestCase):
         for a, b in combinations(volumes, 2):
             self.assertFalse(overlaps(a, b), (a, b))
 
-    def test_authored_homes_and_quest_props(self):
+    def test_upstairs_vacuum_turn_uses_one_serialized_capture(self):
+        # Rebuild the box from the actual editor fields. Y is reversed and
+        # the camera is off-center, so swapping the two sizes creates a gap.
+        expected = level.bounds(level.DX - 6, level.DY + 105, level.STOREY,
+                                level.DX + 188, level.DY + 203, level.STOREY + level.CEILING["unit_2b"])
+        captures = []
+        for e in self.map.entities:
+            if e.kind != "reflection_probe":
+                continue
+            center, low, high = (tuple(map(float, e.fields[k].split()))
+                                 for k in ("origin", "size_min", "size_max"))
+            box = tuple(center[k] - low[k] for k in range(3)) + tuple(center[k] + high[k] for k in range(3))
+            if overlaps(box, expected):
+                self.assertEqual((e.fields["box"], e.fields["in_play_space"]), ("1", "1"))
+                captures.append(box)
+        self.assertEqual(captures, [expected])
+        robot = next(e for e in self.map.entities if e.fields.get("model") == "nb_sideboard")
+        x, y, z = map(float, robot.fields["origin"].split())
+        self.assertEqual(z, level.STOREY)
+        # Test both sides of the former seam and the path around the dock
+        # to the two doorways, from the floor to above standing eye level.
+        for dx, dy in ((-32, 16), (-4, 8), (0, 0), (0, -12), (34, -30), (62, -18), (30, -53)):
+            for height in (0, 32, 60, 80):
+                self.assertTrue(nav.contains((x + dx, y + dy, z + height), captures[0]))
+
+    def test_authored_homes_and_stacked_doors(self):
         for owner in ("unit_1a", "unit_1b", "unit_2a", "unit_2b"):
             self.assertGreater(sum(s.label.startswith(owner + "/") for s in self.scene.solids), 100)
             self.assertGreater(len({m.prop for m in self.scene.models if m.room.startswith(owner + "/")}), 12)
-        expected = ["kitchen", "unit_1a", "unit_1b", "unit_2a", "unit_2b"]
-        for owner, device in zip(expected, self.data["quest"], strict=True):
-            self.assertTrue(
-                any(
-                    s.label == owner + "/signal" and nav.contains(device["origin"], s.bounds)
-                    for s in self.scene.solids
-                ),
-                device["label"],
-            )
         # The two doors are vertically aligned without sharing triggers.
         lower, upper = [
             next(d for d in self.data["doors"] if d["to"] == zone) for zone in ("zone_unit_1b", "zone_unit_2b")
@@ -189,8 +226,7 @@ class GeneratedLevel(unittest.TestCase):
             vec = list(map(float, leaf.fields["script_vector"].split()))
             opened = [v + vec[k % 3] for k, v in enumerate(door["bounds"])]
             self.assertFalse(overlaps(door["bounds"], opened))
-            if key != "return":
-                self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + level.HEAD)
+            self.assertTrue(opened[5] <= 0 or opened[2] >= level.STOREY + level.HEAD)
 
     def test_gate_triggers_clear_both_solid_faces(self):
         for door in self.data["doors"]:
@@ -232,22 +268,26 @@ class GeneratedLevel(unittest.TestCase):
                 for s in self.scene.solids
                 if s.label == prefix and s.surface == "tread" and s.bounds[5] - s.bounds[2] == 2
             ]
-            self.assertEqual(len(treads), 20)
+            self.assertEqual(len(treads), 24)
             edges = [s.bounds for s in self.scene.solids if s.label == prefix and s.surface == "nosing"]
             self.assertEqual(len(edges), len(treads))
             heights = [0 if ascending else level.STOREY] + [b[5] for b in treads]
             self.assertEqual(heights[-1], level.STOREY if ascending else 0)
             for bottom, top in pairwise(heights):
                 rise = (top - bottom) * (1 if ascending else -1)
-                self.assertTrue(0 < rise <= nav.STEP)
-                self.assertLess(abs(rise - level.STOREY / 20), 1)
+                self.assertEqual(rise, 8)
             axis = 0 if ascending else 1
+            ramp, = [s for s in self.scene.solids if s.label == prefix and s.form.startswith("ramp_")]
+            self.assertEqual(ramp.bounds[2::3], (0, level.STOREY))
+            self.assertEqual(ramp.surface, "clip")
             for b, edge in zip(treads, edges, strict=True):
                 self.assertEqual(b[2::3], edge[2::3])
                 self.assertEqual(b[1 - axis :: 3], edge[1 - axis :: 3])
                 self.assertEqual(b[1 - axis + 3] - b[1 - axis], 96 if ascending else 90)
                 self.assertEqual(b[axis], edge[axis + 3])
-                self.assertEqual(b[axis + 3] - edge[axis], 9)
+                self.assertEqual(b[axis + 3] - edge[axis], 12 if ascending else 9)
+                self.assertEqual(ramp.bounds[1 - axis::3], b[1 - axis::3])
+                self.assertAlmostEqual(ramp.top_at(*edge[:2]), edge[5])
 
 
 class Paths(unittest.TestCase):
@@ -260,6 +300,48 @@ class Paths(unittest.TestCase):
     def test_every_gate_mask(self):
         self.assertEqual(self.routes.all_open + 1, 128)
         self.assertEqual(self.routes.diagnose(), [])
+
+    def test_simultaneous_sweeps_through_open_doors_and_both_approaches(self):
+        self.assertEqual(list(self.routes.entrances()), [])
+        gates = {stage_markers.LINKS[d["from"], d["to"]]: d for d in self.data["doors"]}
+        lanes = list(nav.entrance_sweeps(self.data))
+        self.assertEqual(Counter(key for key, _ in lanes),
+                         {"garden": 3, "unit_1b": 3, "unit_2a": 3, "unit_2b": 2,
+                          "kitchen": 2, "garage": 2, "return": 2, "bath": 2})
+        for (key, a), (other, b) in combinations(lanes, 2):
+            if key == other:
+                self.assertFalse(overlaps(a, b), (key, a, b))
+        for key, sweep in lanes:
+            with self.subTest(door=key, lane=sweep):
+                axis = max((0, 1), key=lambda k: sweep[k+3] - sweep[k])
+                cross = 1 - axis
+                self.assertEqual(sweep[cross+3] - sweep[cross], 32)
+                self.assertEqual(sweep[5] - sweep[2], 72)
+                if key == "bath":
+                    for wall in ("unit_1a/w12", "unit_1a/w4"):
+                        p = next(p for p in self.scene.passages if p.label == wall)
+                        self.assertLess(sweep[0] + 48, p.start[0])
+                        self.assertGreater(sweep[3] - 48, p.start[0])
+                    continue
+                gate = gates[key]
+                for b in (gate["bounds"], *stage_markers.door_sides(gate)):
+                    self.assertTrue(overlaps(b, sweep))
+                    self.assertLessEqual(b[cross], sweep[cross])
+                    self.assertGreaterEqual(b[cross+3], sweep[cross+3])
+                if key in ("garden", "unit_1b"):
+                    plane = sum(gate["bounds"][axis::3]) / 2
+                    self.assertGreaterEqual(plane - sweep[axis] - 16, 80)
+                    self.assertGreaterEqual(sweep[axis+3] - 16 - plane, 80)
+
+    def test_sweeps_catch_an_off_grid_obstacle_and_a_missing_sill(self):
+        routes = self.routes
+        self.addCleanup(setattr, routes, "boxes", routes.boxes)
+        # Leave the doorway proper clear but block one approach at ankle height.
+        routes.boxes = routes.boxes + [(-257.5, 37.5, 1, -257.25, 37.75, 4)]
+        self.assertTrue(any("garden: lane" in issue for issue in routes.entrances()))
+        sill = next(d["bounds"] for d in self.data["doors"] if d["to"] == "zone_unit_1b")
+        routes.boxes = [b for b in routes.boxes if not (b[5] == 0 and b[0:2] == tuple(sill[:2]))]
+        self.assertTrue(any("unit_1b: missing floor" in issue for issue in routes.entrances()))
 
     def test_each_doorway_needs_a_direct_crossing(self):
         passages = self.routes.passages
@@ -294,7 +376,19 @@ class Paths(unittest.TestCase):
             with self.subTest(radius=radius, step=step):
                 self.assertEqual(nav.Routes(self.scene, self.data, radius, step).diagnose(), [])
 
-    def test_purchase_order_and_quest_return(self):
+    def test_plane_covers_the_stairs_even_if_the_other_route_is_open(self):
+        self.assertEqual(list(self.routes.stairs()), [])
+        # Simulate losing the middle of one ramp in an otherwise connected map.
+        regions = self.routes.region.copy()
+        self.addCleanup(setattr, self.routes, "region", self.routes.region)
+        self.routes.region = regions
+        for point in list(regions):
+            x, y, z = point
+            if x == -44 and 330 <= y <= 430 and 80 < z < 145:
+                del regions[point]
+        self.assertTrue(any("main stairs: blocked lane" in issue for issue in self.routes.stairs()))
+
+    def test_purchase_order_and_independent_return(self):
         masks = {stage_markers.LINKS[d["from"], d["to"]]: 1 << i for i, d in enumerate(self.data["doors"])}
         kitchen, garden = masks["kitchen"], masks["garden"]
         garage, unit_2b = kitchen | masks["garage"], garden | masks["unit_2b"]
@@ -317,19 +411,8 @@ class Paths(unittest.TestCase):
                 z -= 52
             sample = self.routes.near((x + math.cos(angle) * approach, y + math.sin(angle) * approach, z), 12)
             self.assertIn(sample, self.routes.reachable(opened), role)
-        for device, needed in zip(
-            self.data["quest"],
-            [kitchen, 0, garden | masks["unit_1b"], garden | masks["unit_2a"], unit_2b],
-            strict=True,
-        ):
-            self.assertTrue(
-                any(
-                    nav.contains(p, device["trigger"])
-                    for p in self.routes.samples(self.routes.reachable(needed))
-                ),
-                device["label"],
-            )
-        other_side = self.routes.near((*level.xy(540, 325), 0))
+        other_side = self.routes.near((*level.xy(540, 335), 0))
+        self.assertIsNotNone(other_side)
         self.assertNotIn(other_side, self.routes.reachable(garage))
         self.assertIn(other_side, self.routes.reachable(unit_2b))
         self.assertIn(other_side, self.routes.reachable(garage | masks["return"]))

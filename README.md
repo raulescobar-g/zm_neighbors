@@ -1,35 +1,30 @@
 # Apartment Roulette
 
-**Endless Black Ops III Zombies for one to four players.** Spawn in a furnished apartment and spin for a new event every round. One spin might turn the horde into half-health sprinters. Another might put a crown and a boss bar on a zombie. Survive long enough and up to three events can hit at once.
+**Black Ops III Zombies for one to four players.** This V3 source combines a team-wide draw with stock round-based survival. Start in the furnished lounge of 1A and buy your way through four apartments, the courtyard and the garage.
 
 **Playing with friends?** Open the Workshop link from the host and click **Subscribe**. Once the download finishes, launch BO3 and select **Zombies → Private Game → Change Map → Apartment Roulette**. Everyone in the party needs the same map. See the [player instructions](docs/INSTALL.md#play-a-workshop-copy).
 
-**Build status** — The Windows Mod Tools compiled the map, generated ground navigation, baked the daylight and linked the English build. In a solo match the wheel landed on Double Points and activated the stock 2× bonus. The follow-up build with repaired furniture loaded into the starting apartment. Full survival balance and multiplayer still need playtesting. This repository contains editable source for `zm_neighbors`.
-
-## How it plays
-
-- **42 rolls** across Good, Mid, Bad, Rare and Legendary. All players see the same results. [Read the full list and odds](docs/ROLLS.md).
-- **Round one** always gives you something useful. From round 10, every fifth round gets two spins. From round 21, multiples of three get three spins instead.
-- **Malik rounds** come every six rounds. Black Labradors in orange collars replace the zombies. Grab the first tennis ball for 300 points each. The wheel keeps spinning, including a triple on round 30.
-- **Gold chips** pay everyone. Red chips spin up and explode. Watch for the X and move away.
-
-The escalating rolls take inspiration from [One Barrier Roulette V2](https://steamcommunity.com/sharedfiles/filedetails/?id=3587150505). The apartment complex, event scripts, roulette props and Lab are original work for this map.
+**V3 is in development.** The Workshop still has V2. A private V3 test build passed map compilation, preview lighting export, native navigation checks and linking. In-game and co-op playtests are pending. [Build a local copy](#build-the-map) to test these changes.
 
 ## Find your way around
 
 | Floor | West wing | East wing | Shared route |
 | --- | --- | --- | --- |
-| Ground | 1A · Starting lounge, kitchen and garage | 1B · Radio bench and plant room | Courtyard and main stairs |
-| Second | 2A · Recording studio | 2B · Workstation and balcony | Gallery and fire escape |
+| Ground | 1A · Starting lounge, kitchen and garage | 1B · Workroom and plant room | Courtyard and main stairs |
+| Second | 2A · Studio and Wunderfizz | 2B · Kitchen jukebox and balcony | Gallery and fire escape |
 
-Go through the kitchen for garage power and Pack-a-Punch. Open the courtyard for Juggernog and the stairs. Quick Revive is in 1A, Speed Cola in 1B and Double Tap in 2B. The Mystery Box sits in the walk-in closet in 2B. Seven zones share 31 enemy spawn locations, six paid doors and two wall buys.
+Go through the kitchen for garage power and Pack-a-Punch. Open the courtyard for Juggernog and the stairs. Quick Revive is in 1A, Speed Cola in 1B and Double Tap in 2B. The Mystery Box sits in the walk-in closet in 2B. There are seven buyable doors and two wall buys.
 
-<details>
-<summary>Optional balcony shortcut</summary>
+The fire escape connects the 2B balcony to the garage. Open its shutter from either side for 1,250 points. You can buy it before switching on power.
 
-Turn on garage power. Connect the range timer, 1A TV, 1B radio, 2A amplifier and 2B TV in order. Any player can connect the next device. The shutter opens the way back from the fire escape into the garage.
+## Play a round
 
-</details>
+- **Watch the windows.** Zombies come through nine boarded openings. Two face into 1A. Hold Use at a damaged window to repair the boards. The desk chairs, lounge chair and glass coffee table have player clips to keep survivors off inaccessible furniture.
+- **Watch the draw.** The opening round gives you time to get set. From round 2, each round rolls a shared effect. Double draws start on round 10 and triple draws start on round 20. See the [roll guide](docs/ROLLS.md) for the schedule, controls and all 59 entries. There is no ending to buy.
+- **Buy a mystery perk.** Turn on the garage power and find the question mark in 2A’s studio. Hold **Use** for a random unowned perk at 1,500 points. Aim and hold **Use** to review your perks for free. [All 67 effects](docs/PERKS.md) share a single Wunderfizz cabinet.
+- **Pick a track.** In the 2B kitchen, tap **Use** to browse the jukebox. Aim while tapping to go back. Hold **Use** to play or stop your selection. A fresh build has [47 titles](data/jukebox.json) and no recordings. [Local audio](docs/INSTALL.md#jukebox) is optional. Nothing starts automatically.
+- **Try the box in 2B.** V3 adds [four original SMG variants](docs/WEAPONS.md) inspired by Black Ops II and Modern Warfare. Each uses a different BO3 model family and has a separate Pack-a-Punch upgrade.
+- **Watch for Malik.** The black Labrador returns on rounds 6, 12, 18 and every sixth round after that. Dogs spawn inside active zones. The last dog drops Max Ammo.
 
 ## Build the map
 
@@ -52,7 +47,7 @@ python3 -m unittest discover -s tests -v
 - [Apartment geometry](data/apartments.json) contains plan and collision data from Rooms revision `8f626c0`. Building requires no Rooms checkout.
 - [Measured shells](tools/level.py), [new homes and circulation](tools/courtyard.py) and [furniture](tools/furnish.py) feed the [Radiant exporter](tools/build.py).
 - [Art and credits](docs/ART.md) covers the editable models, finishes, daylight setup, collision and local conversion to BO3 assets.
-- [Placements](tools/points.py) follow the [marker contract](docs/markers.md). The stager adds the [rolls](gameplay/roulette.gsc), [Malik rounds](gameplay/malik.gsc) and [optional shortcut](gameplay/circuit.gsc) to the local server script.
+- [Placements](tools/points.py) follow the [marker contract](docs/markers.md). The [stager](tools/stage.py) connects each door to the stock zone manager. The local template handles rounds, points, power-ups and weapon behavior.
 - [Offline checks](tests/) cover brush planes, model conversion, furniture clearance, all 128 gate combinations, script integration, dry runs, rollback and restoration using synthetic templates.
 
 Keep the local Mod Tools installation, stock assets, template backups and compiled output outside this source tree.

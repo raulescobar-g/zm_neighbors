@@ -10,21 +10,9 @@ The map keeps the scale, furnishings and daylight of the two Rooms apartments. T
 - [Placements and clips](../tools/furnish.py) put 283 model instances into the map. Move a group with `place()` to keep its visible and blocking geometry together. The pivot is on the local floor. OBJ coordinates are already in world units. A quarter turn rotates around Z. The separate clip rectangles use plan inches for their footprint and height. Small fittings, leaves and hanging lights have no individual player clips.
 - [Materials](../art/materials.json) connect named surfaces to [TIFFs](../art/textures/). Color swatches and the three original wall prints each have a shared atlas. Normal maps use a DirectX-style green channel. The OBJ material `glass_clear_model` is an editor alias. Models, windows and glazed doors use the installed `t7_glass_plain_translucent` material.
 
-For a quick visual check, look for the sleeping Shiba and green throw on the sofa in 1A, the display on the range timer, and the workstation’s blind cords and woven chair in 2B. An upside-down print or neon furniture often points to an inverted texture coordinate. The rigid OBJ converter changes V to 1 − V. The Lab generator supplies coordinates in the target convention already.
+For a quick visual check, look for the sleeping Shiba and green throw on the sofa in 1A, the display on the range timer, and the workstation’s blind cords and woven chair in 2B. An upside-down print or neon furniture often points to an inverted texture coordinate. The rigid OBJ converter changes V to 1 − V.
 
-After editing, run the [source checks](../README.md#build-the-map). Review the [marker positions](markers.md) when moving a quest device, wall, machine or door. Check the cabinet doors and furniture overhangs as well as the player clips.
-
-## Malik
-
-The [Lab generator](../tools/malik.py) builds the black Labrador from rounded cross sections. The face, ears, paws, tongue and orange collar are separate features. The tag carries a raised M. The script creates a short-haired coat, a tangent-space normal map and a detail atlas from a fixed seed.
-
-The [converter](../tools/art_assets.py) writes 13,904 vertices and 27,496 triangles as a weighted model called `nb_malik`. The brows, cheeks and muzzle form a single surface. Separate corner coordinates let the coat wrap smoothly and keep the collar stitching inside its atlas cell. The model faces negative Y in its bind pose. Its 46 joint names let the [dog actor](../gameplay/malik.gsc) use the animation system in the installed Mod Tools. The generator reads no game geometry, textures or motion data. Inspect the shoulders, paws, jaw, collar and tail in motion after editing the shape or weights.
-
-## Roulette props
-
-The [prop generator](../tools/roll_props.py) builds six runtime props and paints each finish procedurally. The striped traffic cone and eight-point crown [attach](https://icegrenade.co.uk/gsc?fn=Attach) to the zombie’s head without changing collision. The bonus uses the [stock headshot counter](https://bo3explorer.zeroy.com/__zm__spawner_8gsc_source.html).
-
-A paw print marks the felt tennis ball. Chips display a light star on gold or a white X with striped edges on red. Pickups bounce and [rotate](https://icegrenade.co.uk/gsc?fn=RotateYaw) while hazardous chips rise and spin faster. A hollow striped ring shows the 88-unit danger radius on flat ground. The [server script](../gameplay/roulette.gsc) uses the [stock movement controller](https://bo3explorer.zeroy.com/zombie__utility_8gsc_source.html) and the [installed perk logic](https://bo3explorer.zeroy.com/__zm__perks_8gsc_source.html). The stager precaches the six props and the Lab and lists all seven as explicit zone dependencies. Check visibility and cleanup in a match.
+After editing, run the [source checks](../README.md#build-the-map). Review the [marker positions](markers.md) when moving a wall, machine or door. Check the cabinet doors and furniture overhangs as well as the player clips.
 
 ## Local asset conversion
 
@@ -34,13 +22,27 @@ The [converter](../tools/art_assets.py) accepts a single named object per file, 
 
 Format references include the [Blender CoD binary reader](https://github.com/CoDEmanX/blender-cod/blob/master/io_scene_cod/PyCoD/xbin.py), a [public BO3 asset table](https://github.com/janoantelo7/zm_montecalo/blob/main/source_data/zm_montecalo_assets.gdt) and the [Radiant brush conventions](https://github.com/hetri-courses/mcp-radiant). These are references only. The project build uses Python’s standard library.
 
+## Permanent cabinets
+
+[The cabinet generator](../tools/cabinet_props.py) creates two painted models. The soda machine has a carousel of eight bottles, twin coils and a raised question mark. The kitchen jukebox has a walnut arch, selector keys, a fluted grille and a grooved record. They use separate clip brushes and appear once each, independent of round effects.
+
+## Malik
+
+[Malik’s authoring source](../tools/malik.py) builds the black Labrador from a 46-joint bind pose, 13,904 weighted vertices and 27,496 triangles. It generates the coat, fur normal and detail atlas, including the orange collar. [The converter](../tools/art_assets.py) writes `nb_malik` as an animated XModel. It checks the skin weights and uses two material slots. The level precaches the dog separately from the rigid scenery.
+
+The [dog setup hook](../gameplay/malik.gsc) sets the model on each native dog actor and clears the fire effect after it becomes visible. The [native dog controller](https://bo3explorer.zeroy.com/__zm__ai__dogs_8gsc_source.html) keeps the original factory, spawn lightning, attack logic, hitbox and last-dog reward. Check the animated model on a native build, including the paws during a run, turning, leaping, biting and death. Mesh validation alone cannot confirm how the installed animations will move the joints.
+
 ## Lighting and native checks
 
-[The exporter](../tools/build.py) uses the daytime sky, neutral color lookup, a sun volume, 59 local lights and 30 box reflection probes. Radiant expects a multiplier such as `4x` for the probe resolution. Of the 39 spotlights, 13 cast shadows. Daylight comes through the windows, with cooler fill near the glass and warm overhead fixtures. The bulbs and appliance displays have emissive surfaces. Their light on the surrounding room comes from separate light entities.
+[The exporter](../tools/build.py) uses the daytime sky, neutral color lookup, a sun volume, 68 local lights and 30 box reflection probes. Radiant expects a multiplier such as `4x` for the probe resolution. Of the 39 spotlights, 13 cast shadows. Daylight comes through the windows, with cooler fill near the glass and warm overhead fixtures. The bulbs and appliance displays have emissive surfaces. Their light on the surrounding room comes from separate light entities.
 
-Large props use `clip_full` brushes for bullets, players and zombies. The rigid models use `BulletCollisionLOD=None` to avoid duplicating every visual triangle in the bullet mesh. Leaves, small details and open spaces outside a prop's clip do not stop bullets. Inspect the clips when changing the shape of cover.
+In 2B the entry and sideboard turn now use a single capture. Its local plan box runs from `(-6, 105)` to `(188, 203)`, from the floor to the ceiling. This covers the gap at X 139–188 and Y 157–203 beside the robot vacuum. The [map tests](../tests/test_level.py) reconstruct its world bounds from the serialized origin and both size vectors and check the route around the dock. A private Windows build completed a preview-quality Light bake with local probes. Check reflections and exposure in game by walking past the dock in both directions after the final bake.
 
-The furniture and landscaping contain 986,506 unique triangles. Counting placed copies gives 2,008,289 before visibility culling, plus the Labs, roll props, structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
+Large props use `clip_full` brushes for bullets, players and zombies. The rigid models use `BulletCollisionLOD=None` to avoid duplicating every visual triangle in the bullet mesh. Leaves, small details and open spaces outside a prop's clip do not stop bullets. Inspect the clips when changing the shape of cover. The desk chairs, lounge chair, ottoman, small end table and glass coffee table have player-only clips up to the ceiling. These clips keep players off surfaces the horde cannot reach while preserving sight lines and gunfire.
+
+[Window passages](../tools/entries.py) add nine outside approaches with their own overhead lighting. The level supplies the sill and player-only barrier. The installed wood receiver supplies the repair interaction, boards and traversal animations. [Runtime models](../tools/art_assets.py) for the draw and cabinets come from four procedural mesh generators. They and Malik are linked as script assets, separate from the static furnishing counts below.
+
+The furniture, railings and landscaping contain 987,370 unique triangles. Counting placed copies gives 2,009,153 before visibility culling, plus structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
 
 The Windows converter initially discarded 237 extremely thin triangles. After subdividing trim and adjusting nearly collinear vertices, the next full conversion discarded three triangles across the rug and sedan. The follow-up link completed with the cached conversions. Inspect the rug edge and car trim in a match when reviewing these models.
 

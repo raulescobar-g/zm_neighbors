@@ -30,6 +30,7 @@ PREFABS = {
     "wallbuy_1": "spawnable_weapon_ar_marksman",
     "wallbuy_2": "spawnable_weapon_smg_standard",
     "box": "buyable_magic_box_start",
+    "window": "barricade_reciever_wood",
 }
 # Markers face the customer. Stock prefabs have different local front axes.
 # A .map can override these in a local alignment file, in degrees.
@@ -43,6 +44,7 @@ YAW_OFFSETS = {
     "wallbuy_1": -90,
     "wallbuy_2": -90,
     "box": -90,
+    "window": 90,
 }
 CORE = "_prefabs/zm/zm_core/"
 CHEST_LAYOUT = "_prefabs/zm/zm_giant/script/zm_giant_magicboxes.map"
@@ -298,7 +300,7 @@ def _relocate_box(marker, pair):
 def _transform(marker, spec, role=None):
     # Wall marks are authored at chalk height. The placement origin of the
     # stock weapon prefabs is on the floor.
-    base = [0, 0, -52 if role in ("wallbuy_1", "wallbuy_2") else 0]
+    base = [8 if role == "window" else 0, 0, -52 if role in ("wallbuy_1", "wallbuy_2") else 0]
     offset = markers.coordinates(spec.get("offset", base), "prefab offset")
     yaw = spec.get("yaw", YAW_OFFSETS.get(role, 0))
     markers.coordinates([0, yaw, 0], "prefab yaw")
@@ -317,6 +319,23 @@ def stock_items(root, template, data, overrides):
     generated = []
     inventory = {}
     clip = ""
+    # A shared local prefab is instanced once per entry. Pair the receiver
+    # and both exterior spawn locations with one map-unique script_string.
+    window_spec = overrides.get("window", {})
+    if not isinstance(window_spec, dict) or window_spec.keys() - {"model", "offset", "yaw"}:
+        raise ValueError("Invalid --prefabs entry for window")
+    receiver = (_prefab_name(window_spec["model"]) if "model" in window_spec
+                else _find_prefab(root, "window", template))
+    contents = list(_prefab_contents(root, receiver))
+    if not any(e.kind == "script_struct" and e.fields.get("targetname") == "exterior_goal" for e in contents) or not any(
+        e.kind.lower().startswith("zbarrier_") for e in contents
+    ):
+        raise ValueError(f"Window prefab requires an exterior_goal and a board barrier: {receiver}")
+    inventory["window"] = receiver
+    for window in data["windows"]:
+        placement = _transform(window, window_spec, "window")
+        fields = {**markers.transform(placement), "model": receiver, "script_string": "nb_w_" + window["id"]}
+        generated.append(iwmap.entity("neighbors/receiver/" + window["id"], "misc_prefab", fields))
     for role, marker in markers.placements(data).items():
         spec = overrides.get(role, {})
         if not isinstance(spec, dict) or spec.keys() - {"model", "offset", "yaw"}:

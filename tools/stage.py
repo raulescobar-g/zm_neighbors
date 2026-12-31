@@ -18,13 +18,17 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 if __package__:
-    from . import art_assets, iwmap, stage_map
+    from . import art_assets, iwmap, music_assets, perks, rolls, stage_map, weapon_assets
     from . import stage_markers as markers
 else:
     import art_assets
     import iwmap
+    import music_assets
+    import perks
+    import rolls
     import stage_map
     import stage_markers as markers
+    import weapon_assets
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -32,7 +36,25 @@ MAP = "map_source/zm/zm_neighbors.map"
 GSC = "usermaps/zm_neighbors/scripts/zm/zm_neighbors.gsc"
 CSC = "usermaps/zm_neighbors/scripts/zm/zm_neighbors.csc"
 ZONE = "usermaps/zm_neighbors/zone_source/zm_neighbors.zone"
-TARGETS = (MAP, GSC, ZONE)
+SZC = "usermaps/zm_neighbors/sound/zoneconfig/zm_neighbors.szc"
+VERSION = 4
+TARGETS = (MAP, GSC, ZONE, SZC, CSC)
+SCRIPTS = {
+    "jukebox": "nb_jukebox_use",
+    "wunderfizz": "nb_fizz_use",
+    "drinks_gear": "nb_fizz_gear",
+    "drinks_motion": "nb_fizz_motion",
+    "drinks_combat": "nb_fizz_sight",
+    "malik": "neighbors_malik",
+    "draw": "neighbors_draw",
+    "interactions": "nb_slots",
+    "combat": "nb_guarded",
+    "mixed": "nb_mixed_setup",
+    "hazards": "nb_hazard_setup",
+    "hazard_fields": "nb_b_surge",
+    "hazard_machines": "nb_b_pantry",
+    "hazard_events": "nb_city_setup",
+}
 BACKUP = ".zm_neighbors-backup"
 LOCK = ".zm_neighbors-stage.lock"
 TEMPLATE = "rex/templates/ZM Mod Level"
@@ -73,7 +95,7 @@ def _mask(text, strings=True):
 def _function(code, name):
     found = list(re.finditer(r"\bfunction\s+" + re.escape(name) + r"\s*\(\s*\)\s*\{", code, re.IGNORECASE))
     if len(found) != 1:
-        raise ValueError(f"Expected one {name}() in the fresh map GSC")
+        raise ValueError(f"Expected one {name}() in the fresh map script")
     start = found[0].end()
     depth = 1
     for i in range(start, len(code)):
@@ -83,7 +105,7 @@ def _function(code, name):
             depth -= 1
             if depth == 0:
                 return start, i
-    raise ValueError(f"Missing closing brace for {name}() in GSC")
+    raise ValueError(f"Missing closing brace for {name}() in map script")
 
 
 def _one(code, pattern, description):
@@ -93,37 +115,91 @@ def _one(code, pattern, description):
     return found[0]
 
 
-def script_additions():
-    parts = []
-    for name in ("circuit", "roulette", "malik"):
-        part = (PROJECT / f"gameplay/{name}.gsc").read_text(encoding="ascii")
-        _function(_mask(part), "neighbors_" + name)
-        parts.append(part.rstrip())
-    script = "\n\n".join(parts) + "\n"
-    edges = [
+def zone_connections():
+    return "\n".join(
         f'    zm_zonemgr::add_adjacent_zone( "{a}", "{b}", "nb_open_{key}" );'
         for (a, b), key in markers.LINKS.items()
-    ]
-    return script, "\n".join(edges)
+    )
+
+
+def scripts():
+    parts = []
+    for name, entry in SCRIPTS.items():
+        part = (PROJECT / f"gameplay/{name}.gsc").read_text(encoding="ascii")
+        _function(_mask(part), entry)
+        parts.append(part.rstrip())
+    parts.append(rolls.script())
+    parts.append(perks.script())
+    parts.append(music_assets.script(PROJECT))
+    data = markers.read_json(PROJECT / "data/gameplay.json")
+    markers.validate(data)
+    lines = ["function nb_cabinets()", "{"]
+    for key in ("jukebox", "wunderfizz"):
+        point = ", ".join(iwmap.num(v) for v in data[key]["origin"])
+        lines.append(f'    nb_cabinet( "{key}", "nb_{key}", ( {point} ) );')
+    parts.append("\n".join([*lines, "}"]))
+    full = "\n\n".join(parts)
+    code = _mask(full).lower()
+    names = re.findall(r"\bfunction\s+(\w+)\s*\(", code)
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate gameplay function in map scripts")
+    missing = set(re.findall(r"\b((?:nb|neighbors)_\w+)\s*\(", code)) - set(names)
+    if missing:
+        raise ValueError(f"Unresolved gameplay functions: {', '.join(sorted(missing))}")
+    return full
+
+
+def _add_box_table(source, *, client):
+    """Extend the existing callbacks, leaving the stock weapons registered first."""
+    code = _mask(source)
+    _one(code.replace("\\", "/"), r"#using\s+scripts/zm/_zm_weapons\s*;", "Zombies weapons import")
+    start, end = _function(code, "main")
+    if client:
+        callback = "include_weapons"
+        _one(code[start:end], r"\binclude_weapons\s*\(\s*\)\s*;", "client weapons startup")
+    else:
+        bind = _one(code, r"\blevel\._zombie_custom_add_weapons\s*=", "server weapons callback")
+        if not start <= bind.start() < end:
+            raise ValueError("Expected the server weapons callback in main()")
+        callback = _one(code[bind.end():end], r"^\s*&\s*(\w+)\s*;", "local weapons callback")[1]
+    start, end = _function(code, callback)
+    loader = r"\bzm_weapons\s*::\s*load_weapon_spec_from_table\s*\("
+    call = _one(code, loader, "weapon table loader")
+    if not start <= call.start() < end:
+        raise ValueError(f"Expected weapon table loader inside {callback}()")
+    stock = re.escape(weapon_assets.DEFAULT_TABLE)
+    args = _mask(source[call.end():end], strings=False)
+    match = _one(args, rf'^\s*"{stock}"\s*,\s*1\s*\)\s*;', "default Zombies table starting at row 1")
+    index = call.end() + match.end()
+    addition = f'\n    zm_weapons::load_weapon_spec_from_table( "{weapon_assets.TABLE}", 1 );'
+    return source[:index] + addition + source[index:]
+
+
+def patch_csc(source):
+    return _add_box_table(source, client=True)
 
 
 def patch_gsc(source):
+    """Hook the local template's game and zone startup without replacing either."""
     code = _mask(source)
     if re.search(
-        r"\bneighbors_(circuit|roulette|malik)\b|\badd_adjacent_zone\s*\(|"
-        r"\blevel\.(dog_rounds_allowed|dog_setup_func|dog_round_track_override)\s*=", code, re.IGNORECASE
+        r"\b(?:neighbors_\w+|add_adjacent_zone)\s*\(|"
+        r"\blevel\.(?:dog_rounds_allowed|dog_setup_func|dog_round_track_override|dog_spawn_func)\s*=",
+        code, re.IGNORECASE,
     ):
         raise ValueError("Found gameplay edits in the map GSC. Start from a fresh ZM Mod Level.")
     imports = code.replace("\\", "/")
     for module in ("zm/zm_usermap", "zm/_zm_zonemgr", "zm/_zm_utility", "shared/flag_shared"):
         _one(imports, r"#using\s+scripts/" + module + r"\s*;", f"#using scripts/{module}")
+    # The tools require every #using before the first #precache.
     extra = ""
     for module in (
-        "zm/_zm_score", "zm/_zm_powerups", "zm/_zm_perks", "shared/clientfield_shared", "shared/ai/zombie_utility",
+        "zm/_zm", "zm/_zm_score", "zm/_zm_powerups", "zm/_zm_perks",
+        "zm/_zm_magicbox", "zm/_zm_weapons", "shared/ai/zombie_utility",
+        "shared/clientfield_shared", "zm/_zm_laststand", "shared/laststand_shared", "zm/_zm_bgb",
     ):
         if not re.search(r"#using\s+scripts/" + module + r"\s*;", imports, re.IGNORECASE):
             extra += "#using scripts\\" + module.replace("/", "\\") + ";\n"
-    # BO3 parses all #using declarations before the first #precache.
     last_import = list(re.finditer(r"#using\s+[^;]+;", imports, re.IGNORECASE))[-1]
     start, end = _function(code, "main")
     main = code[start:end]
@@ -139,63 +215,88 @@ def patch_gsc(source):
     assignments = _mask(source[start:end], strings=False)
     _one(assignments, rf'\b{manage[1]}\s*\[\s*0\s*\]\s*=\s*"start_zone"\s*;', "initial start_zone")
     _, zone_end = _function(code, callback[1])
-    scripts, edges = script_additions()
     edits = [
         (last_import.end(), "".join(f'\n#precache( "model", "{name}" );' for name in art_assets.RUNTIME_MODELS)),
         (
             start + init.start(),
             "level.dog_rounds_allowed = true;\n    level.dog_setup_func = &neighbors_malik;\n    ",
         ),
-        (start + manage.end(), "\n    level thread neighbors_circuit();\n    level thread neighbors_roulette();"),
-        (zone_end, "\n" + edges + "\n"),
+        (start + manage.end(), "\n    level thread neighbors_draw();"),
+        (zone_end, "\n" + zone_connections() + "\n"),
     ]
-    for offset, addition in sorted(edits, reverse=True):
-        source = source[:offset] + addition + source[offset:]
-    return extra + source.rstrip("\n") + "\n\n" + scripts
+    for index, addition in sorted(edits, reverse=True):
+        source = source[:index] + addition + source[index:]
+    return _add_box_table(extra + source.rstrip("\n"), client=False) + "\n\n" + scripts()
+
+
+def patch_zone(source):
+    """Static furniture links through the map. Dynamic resources need explicit entries."""
+    active = _mask(source, strings=False).replace("\\", "/")
+    resources = [
+        *(("xmodel", name) for name in art_assets.RUNTIME_MODELS),
+        ("stringtable", weapon_assets.TABLE),
+        *(("image", name) for name in weapon_assets.ICONS),
+        *(("weapon", name) for name in weapon_assets.WEAPONS),
+    ]
+    for kind, name in resources:
+        if re.search(rf'(?im)^\s*{kind}\s*,\s*"?{re.escape(name)}\b', active):
+            raise ValueError(f"Existing {name} {kind} in the template zone. Use a fresh ZM Mod Level.")
+    return source.rstrip("\n") + "\n" + "".join(f"{kind},{name}\n" for kind, name in resources)
 
 
 def project_inputs():
     data = markers.read_json(PROJECT / "data/gameplay.json")
     markers.validate(data)
     art = stage_map.read_art(unpack((PROJECT / MAP).read_bytes()))
-    scripts, edges = script_additions()
+    edges = zone_connections()
+    script = scripts()
     # Exercise the same brush writer and parser in offline mode. No substitute
     # game assets, prefab implementations or stock scripts are synthesized.
     entities = list(markers.gameplay_entities(data, None))
     source = iwmap.write_map([art.world.raw, *entities])
     test = stage_map.parse_map(source, "gameplay layer")
     stage_map._unique_ids(source)
-    names = [e.fields.get("targetname") for e in test.entities]
-    for name in (
-        "nb_device_1",
-        "nb_device_2",
-        "nb_device_3",
-        "nb_device_4",
-        "nb_device_5",
-        "nb_return",
-        "nb_return_hint",
-    ):
-        expected = 2 if name == "nb_return_hint" else 1
-        if names.count(name) != expected or f'"{name}"' not in scripts:
-            raise ValueError(f"Missing or duplicate quest binding: {name}")
-    if names.count("zombie_door") != 12:
-        raise ValueError("Expected two use triggers for each of the six doors")
-    for door in test.entities:
-        if door.fields.get("targetname") == "zombie_door" and (
-            names.count(door.fields["target"]) != 1 or door.fields["script_flag"] not in edges
+    movers = [e.fields.get("targetname") for e in test.entities if e.kind == "script_brushmodel"]
+    uses = [e.fields for e in test.entities if e.kind == "trigger_use"]
+    if len(movers) != len(markers.LINKS) or len(uses) != 2 * len(markers.LINKS):
+        raise ValueError("Expected two use triggers per door")
+    for name in ("jukebox", "wunderfizz"):
+        if script.count(f'nb_cabinet( "{name}", "nb_{name}",') != 1:
+            raise ValueError(f"Missing cabinet binding for {name}")
+    for door in data["doors"]:
+        key = markers.LINKS[door["from"], door["to"]]
+        target, flag = "nb_" + key, "nb_open_" + key
+        sides = [use for use in uses if use.get("target") == target]
+        if movers.count(target) != 1 or len(sides) != 2 or f'"{flag}"' not in edges or any(
+            use.get("targetname") != "zombie_door"
+            or use.get("script_flag") != flag
+            or use.get("zombie_cost") != str(door["cost"])
+            for use in sides
         ):
-            raise ValueError("Unbound stock zombie door")
-    if '"nb_open_return"' not in edges or '"nb_open_return"' not in scripts:
-        raise ValueError("Missing return connection")
-    count = sum(len(z["spawns"]) for z in data["zones"])
+            raise ValueError(f"Unbound stock zombie door: {target}")
+    count = sum(len(z["dog_spawns"]) for z in data["zones"])
+    fields = [e.fields for e in test.entities]
+    dogs = [f for f in fields if f.get("script_noteworthy") == "dog_location"]
+    spawns = [f for f in fields if f.get("script_noteworthy") == "spawn_location"]
+    if len(dogs) != count or sum(f.get("script_noteworthy") == "zombie_dog_spawner" for f in fields) != 1:
+        raise ValueError("Incomplete stock dog setup")
+    if any(f.get("script_noteworthy") == "riser_location" for f in fields):
+        raise ValueError("Floor risers are prohibited")
+    for window in data["windows"]:
+        pair = [f for f in spawns if f.get("script_string") == "nb_w_" + window["id"]]
+        if len(pair) != 2 or any(f.get("targetname") != window["zone"] + "_spawners" for f in pair):
+            raise ValueError(f"Missing exterior lanes for {window['id']}")
     print(
         f"Source OK: {art.world.brushes} world brushes, 4 starts, {len(data['zones'])} zones, "
-        f"{count} risers, {count} Malik locations, 6 purchases, 5 resets and a return shutter."
+        f"{len(data['windows'])} windows, {len(spawns)} exterior starts, {count} dog locations, "
+        f"{len(movers)} buyable doors."
     )
     return art, data
 
 
 def _digest(data):
+    if isinstance(data, music_assets.Recording):
+        return data.digest
     return hashlib.sha256(data).hexdigest()
 
 
@@ -213,13 +314,13 @@ def _load_backup(root, current):
     if not base.exists():
         return None, None
     manifest = markers.read_json(stage_map.safe_path(root, BACKUP + "/manifest.json"))
-    if manifest.get("version") not in (1, 2) or not isinstance(manifest.get("files"), dict):
+    if manifest.get("version") not in (1, 2, 3, VERSION) or not isinstance(manifest.get("files"), dict):
         raise ValueError(f"Invalid backup manifest in {base}")
     originals = {}
     for target in TARGETS:
-        if target == ZONE and manifest["version"] == 1 and ZONE not in manifest["files"]:
-            # The two-file stager never touched the zone file. Restore leaves
-            # it alone. A later restage saves it before the first change.
+        if manifest["version"] < {ZONE: 2, SZC: 3, CSC: 4}.get(target, 1) and target not in manifest["files"]:
+            # Prior stagers didn't touch this file. Preserve it during restore,
+            # then save it before the first change on upgrade.
             originals[target] = current[target]
             continue
         entry = manifest["files"].get(target)
@@ -237,7 +338,8 @@ def _load_backup(root, current):
             )
     generated = manifest.get("generated", {})
     if not isinstance(generated, dict) or any(
-        not art_assets.is_target(name)
+        not _generated_target(name)
+        or (manifest["version"] < 4 and name in weapon_assets.TARGETS)
         or not isinstance(digest, str)
         or not re.fullmatch("[a-f0-9]{64}", digest)
         for name, digest in generated.items()
@@ -269,12 +371,15 @@ def _save_backup(root, originals, manifest, first):
             _atomic_write(Path(temp) / "manifest.json", record)
             os.rename(temp, dest)
     else:
-        if ZONE not in _load_backup(root, originals)[1]["files"]:
-            name = BACKUP + "/" + Path(ZONE).name
+        old = _load_backup(root, originals)[1]["files"]
+        for target in (ZONE, SZC, CSC):
+            if target in old:
+                continue
+            name = BACKUP + "/" + Path(target).name
             existing = _existing(root, name)
-            if existing not in (None, originals[ZONE]):
-                raise ValueError("Existing zone backup differs from this installation")
-            _change(root, name, existing, originals[ZONE])
+            if existing not in (None, originals[target]):
+                raise ValueError(f"Existing backup differs from {target}")
+            _change(root, name, existing, originals[target])
         _atomic_write(dest / "manifest.json", record)
     _load_backup(root, originals)
 
@@ -294,14 +399,22 @@ def _lock(root):
 
 def _existing(root, name):
     path = stage_map.safe_path(root, name)
-    return path.read_bytes() if path.exists() else None
+    if not path.exists():
+        return None
+    if name.endswith(".wav") and name in music_assets.TARGETS:
+        return music_assets.Recording.inspect(path)
+    return path.read_bytes()
+
+
+def _generated_target(name):
+    return art_assets.is_target(name) or name in music_assets.TARGETS or name in weapon_assets.TARGETS
 
 
 def _asset_state(root, previous, incoming):
     """New assets must be absent. We can only remove an unchanged staged file."""
     state = {}
     for name in sorted(previous.keys() | incoming.keys()):
-        if not art_assets.is_target(name):
+        if not _generated_target(name):
             raise ValueError(f"Invalid staging target {name}")
         blob = _existing(root, name)
         if blob is not None:
@@ -329,7 +442,10 @@ def _change(root, name, before, after):
         fd, temp = tempfile.mkstemp(prefix=".nb-", dir=path.parent)
         try:
             with os.fdopen(fd, "wb") as stream:
-                stream.write(after)
+                if isinstance(after, music_assets.Recording):
+                    after.copy_to(stream)
+                else:
+                    stream.write(after)
                 stream.flush()
                 os.fsync(stream.fileno())
             if os.name == "nt":
@@ -338,12 +454,35 @@ def _change(root, name, before, after):
                 os.link(temp, path)
         finally:
             Path(temp).unlink(missing_ok=True)
+    elif isinstance(before, music_assets.Recording) or isinstance(after, music_assets.Recording):
+        raise ValueError(f"Refusing to replace a recording at {name}. Restore the previous stage first.")
     else:
         _atomic_write(path, after)
     return True
 
 
 def _install(root, existing, desired):
+    # During restore, keep a rollback copy on the same volume until all
+    # edits succeed. Hard links cost no extra audio space on NTFS. The
+    # fallback also streams, for libraries without hard-link support.
+    removed = {name: track for name, track in existing.items()
+               if isinstance(track, music_assets.Recording) and desired[name] is None}
+    if not removed:
+        return _install_checked(root, existing, desired)
+    with tempfile.TemporaryDirectory(prefix=".nb-restore-", dir=root) as folder:
+        before = dict(existing)
+        for name, track in removed.items():
+            saved = Path(folder) / track.path.name
+            try:
+                os.link(track.path, saved)
+            except OSError:
+                with saved.open("xb") as output:
+                    track.copy_to(output)
+            before[name] = music_assets.Recording(saved, track.digest)
+        _install_checked(root, before, desired)
+
+
+def _install_checked(root, existing, desired):
     changed = []
     try:
         for name, blob in desired.items():
@@ -367,6 +506,7 @@ def _install(root, existing, desired):
 
 def _check_support_files(zone_source, client):
     zone = _mask(unpack(zone_source), strings=False).replace("\\", "/")
+    _one(zone, r'(?m)^\s*sound\s*,\s*"?zm_neighbors"?\s*$', "map sound bank")
     for ext in ("gsc", "csc"):
         _one(
             zone,
@@ -409,6 +549,7 @@ def _fresh_sources(root):
     stage_map._template_factory(stage_map.parse_map(unpack(files[MAP]), "installed template"))
     _check_support_files(files[ZONE], files[CSC])
     patch_gsc(unpack(files[GSC]))  # Check hooks, leave the new level pristine.
+    patch_csc(unpack(files[CSC]))
     return files
 
 
@@ -471,33 +612,41 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
         desired = dict(originals)
     else:
         originals = originals or dict(current)
-        _check_support_files(originals[ZONE], _read(root, CSC))
-        zone_source = unpack(originals[ZONE])
-        # A script precache declares the name to the VM. The linker also
-        # needs an explicit asset dependency for a model set only at runtime.
-        active = _mask(zone_source, strings=False)
-        for name in art_assets.RUNTIME_MODELS:
-            if re.search(rf'(?im)^\s*xmodel\s*,\s*"?{name}\b', active):
-                raise ValueError(f"Existing {name} model in the template zone. Use a fresh ZM Mod Level.")
-        zone_source = zone_source.rstrip("\n") + "\n" + "".join(
-            f"xmodel,{name}\n" for name in art_assets.RUNTIME_MODELS
-        )
+        _check_support_files(originals[ZONE], originals[CSC])
         gsc = patch_gsc(unpack(originals[GSC]))
+        csc = patch_csc(unpack(originals[CSC]))
+        weapon_assets.check_support(
+            unpack(_read(root, "share/raw/" + weapon_assets.DEFAULT_TABLE)),
+            unpack(_read(root, weapon_assets.COMMON)),
+            unpack(_read(root, weapon_assets.EXAMPLE)),
+        )
         template = stage_map.parse_map(unpack(originals[MAP]), "stock template")
         art, data = project_inputs()
         overrides = markers.read_json(prefabs) if prefabs else {}
         source, inventory, kept = stage_map.compose(art, template, data, root, overrides)
-        incoming = art_assets.convert(PROJECT, art)
+        incoming = dict(art_assets.convert(PROJECT, art))
+        if incoming.keys() & weapon_assets.TARGETS:
+            raise ValueError("Weapon images must be distinct from scenery and runtime textures")
+        incoming.update(weapon_assets.files())
+        slots = music_assets.library(PROJECT)
+        sound_config = originals[SZC]
+        if slots:
+            incoming.update(music_assets.recordings(slots))
+            header = unpack(_read(root, music_assets.ALIAS_DIR + "/user_aliases.csv")).partition("\n")[0]
+            incoming[music_assets.CSV] = music_assets.aliases(header, slots)
+            sound_config = repack(music_assets.patch_config(unpack(originals[SZC])), originals[SZC])
         desired = {
             MAP: repack(source, originals[MAP]),
             GSC: repack(gsc, originals[GSC]),
-            ZONE: repack(zone_source, originals[ZONE]),
+            CSC: repack(csc, originals[CSC]),
+            ZONE: repack(patch_zone(unpack(originals[ZONE])), originals[ZONE]),
+            SZC: sound_config,
         }
         print(f"Preserving stock world defaults and {kept} supplemental setup entities.")
         for role, name in inventory.items():
             print(f"  {role:14} {name}")
         manifest = {
-            "version": 2,
+            "version": VERSION,
             "files": {
                 name: {"original": _digest(originals[name]), "staged": _digest(desired[name])}
                 for name in TARGETS
@@ -522,7 +671,8 @@ def stage(root, *, apply=False, restore=False, prefabs=None):
         verb = "remove" if restore else "create"
         count = sum(blob != incoming.get(name) for name, blob in assets.items())
         print(f"  {verb:14} {count} of {len(assets)} custom asset files under {root}")
-        for path in (art_assets.MODELS, art_assets.TEXTURES, art_assets.GDT):
+        for path in (art_assets.MODELS, art_assets.TEXTURES, art_assets.GDT, music_assets.FOLDER,
+                     music_assets.CSV, weapon_assets.GDT, weapon_assets.CSV):
             print(f"                  {path}")
         if restore:
             desired.update(dict.fromkeys(assets))
@@ -558,7 +708,7 @@ def main(argv=None):
     switch.add_argument("--dry-run", action="store_true", help="report the plan only (default)")
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
-        "--restore", action="store_true", help="restore the map, GSC and zone file and remove unchanged staged art"
+        "--restore", action="store_true", help="restore the map, scripts and zone files and remove unchanged assets"
     )
     action.add_argument(
         "--new-level", action="store_true", help="create only a fresh zm_neighbors from the installed ZM template"
@@ -573,6 +723,10 @@ def main(argv=None):
         if args.check:
             art, _ = project_inputs()
             art_assets.convert(PROJECT, art)
+            weapon_assets.files()
+            print(f"Mystery Box OK: {len(weapon_assets.VARIANTS)} pairs, {len(weapon_assets.ICONS)} HUD images, "
+                  f"{len(weapon_assets.references())} common references to check during staging.")
+            print(f"Jukebox OK: {len(music_assets.library(PROJECT))} local tracks, {music_assets.SLOTS} titles.")
             print("Offline source checks only. Native prefabs, compilation and play require Mod Tools.")
         elif args.new_level:
             new_level(args.bo3, apply=args.apply)

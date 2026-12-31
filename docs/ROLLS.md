@@ -1,87 +1,62 @@
 # Apartment Roulette
 
-One to four players share the same rolls. Every round starts with a spin, including Malik rounds. There is no round limit. A triple gives you three different effects at the same time.
+One team shares a draw. Stay alive as long as you can. The map has one endless mode and no buyable finale. The [catalog](../tools/rolls.py) has 59 entries in V3, with 28 mixed effects and 31 hazards, and the [dealer](../gameplay/draw.gsc) runs on BO3's round events.
 
-- **Round 1** gives Cash Drop, Double Points, Infinite Mag or Bounty.
-- **Double rolls** start on round 10 and repeat on multiples of five.
-- **Triple rolls** start on round 21 and repeat on multiples of three. They take priority on rounds 30, 45, 60 and so on.
-- **Malik** replaces the zombies with black Labs every sixth round. The first credited kill drops a tennis ball. Any chip drops start on the next kill so a mine cannot hide inside the ball. Round 30 combines Malik with a triple roll.
+## When to expect a draw
 
-Each reel first rolls a tier, then picks an eligible event from that tier. The percentages below are the initial weights. If a tier has no eligible events, the reel picks from the remaining legal events. Events from the preceding round sit out. No two reels can change the same system, such as your magazine. Zombie modifiers sit out during Malik waves.
-
-The large windows show the results for four seconds. Timed effects have individual clocks. Effects stop at the end of the round, except for rewards and costs already applied and native pickups, which use the usual Zombies rules. All point losses stop at zero. Rewards for the whole team go to active players.
-
-## Good · 32%
-
-| Roll | Effect |
+| Round | Results |
 | --- | --- |
-| CASH DROP | Everyone gets 500 points. |
-| DOUBLE POINTS | Drops Double Points at one player. |
-| INFINITE MAG | Your held primary refills continuously for 20 seconds. |
-| BOUNTY | Each kill pays an extra 100 points for 20 seconds. |
-| MAX AMMO | Drops Max Ammo at one player. |
-| KILL CLIP | Each kill refills your current magazine. |
-| VAMPIRE | Each kill heals you for 35 HP, up to your normal maximum. |
-| SLOW LANE | All zombies walk. |
-| PAPER THIN | Zombies have half their usual health. |
-| CONE HEADS | Zombies wear traffic cones. Aim under the cone for 150 extra points per headshot kill. |
-| FETCH | The first three kills drop tennis balls. Each pickup gives everyone 300 points. On a Malik wave this includes the usual first ball. |
-| SPLIT POT | In co-op, any kill pays everyone another 50 points. |
+| 1 | Setup, no draw |
+| 2–9 | One each |
+| 10 and later, every fifth round | Two unless a triple takes priority |
+| 20, 23, 26, 29, 32 and every third round after | Three |
+| Other rounds | One |
 
-## Mid · 26%
+Round 20 gives three results. Round 25 gives two. Round 35 gives three. The first 30 rounds give 41 results in total. The stock dog wave can also have a draw.
 
-| Roll | Effect |
+The strip at the top of the screen cycles through the deck, then shows the name and instruction for each result. Blue signals a mixed result and red a hazard. Purple and gold mark rare and legendary results.
+
+| Tickets per eligible roll | Ordinary | Rare | Legendary |
+| --- | --- | --- | --- |
+| Mixed | 16 | 6 | — |
+| Hazard | 24 | 9 | 3 |
+
+At equal rarity, a hazard is 50% more likely than a mixed result. With the courtyard locked on round 2, the chance of a hazard is about 60% solo or 59% with teammates. It changes as events unlock and installations leave the pool. Red Moon multiplies hazard tickets by four for the next two rounds. Crystal Ball uses the same odds and reserves the first result’s category only.
+
+You cannot draw the same entry twice at once or on consecutive rounds. Permanent installations leave the pool once drawn. Friendly fire requires a teammate. The flood requires rain and the surge requires an open route to high ground. The dealer separates conflicting movement, evasion, weather, view, wallet and terrain effects within a draw.
+
+## Controls
+
+Look directly at a display and hold **Use** (default **E**) for a third of a second. Release between actions. Crouch for the secondary action when the prompt offers one. **Action 1** activates an equipped power. Perks, wall weapons, points, the box, power and Pack-a-Punch still use the installed game's normal interfaces.
+
+| Entries | Guide |
 | --- | --- |
-| RED OR BLACK | One flip for the lobby. Black pays 500 each. Red costs 250 each. |
-| MAG ROULETTE | The current magazine rolls between one round and full at 0, 6, 12 and 18 seconds. |
-| GLASS CANNONS | Sprinters have half health. |
-| HEAVYWEIGHTS | Walkers have double health. |
-| HEAD HUNTER | Headshot kills pay 250 extra. Other kills cost 50. |
-| POINT BLANK | Kills within 120 units pay 250 extra. Longer shots cost 25. |
-| BLIND BOX | Everyone pays up to 300 points for one random power-up in the lobby. |
-| PICK A CHIP | The first six kills alternate between gold pickups and red mines, starting with gold. |
+| M01–M28 | [Mixed effects, side games and trades](mixed.md) |
+| B01–B15 | [Adverse rolls](#adverse-rolls) |
+| C01–C14, X01–X02 | [Apartment events, outages and the Boiler Guard](events.md) |
 
-## Bad · 28%
+## Adverse rolls
 
-| Roll | Effect |
-| --- | --- |
-| RUSH HOUR | The entire horde sprints. |
-| ARMORED | Zombies have 75% more health. |
-| UNDEAD AGAIN | Wounded zombies recover 15% of maximum health every three seconds. |
-| FUN SIZE | For 20 seconds your held primary holds at most three rounds at once. Excess goes back into reserves if there is room. |
-| AMMO CUT | Each primary loses half its reserve rounds, rounded down. |
-| BUST | Everyone loses a quarter of their points, up to 1,500 each. |
-| CARPET BOMB | Four red chips rise in succession, each at a randomly chosen player’s feet. |
-| LAST LAUGH | The first six kills leave red mines. |
-| KILL TAX | Your first ten kills each cost 60 points. |
+| ID | Roll | What to do |
+| --- | --- | --- |
+| B01 | Pogo | Face the direction you want to go and jump. Ground movement drops to 1% for this round. |
+| B02 | Empty Fridge | Watch your personal meters. Food drops by two every five seconds of active play, water every four. Use the food crate for 1,000 and the cooler for 500. An empty meter can down you. |
+| B03 | Broke | Your balance stays at zero until the round ends. |
+| B04 | Broken Pane | Extra zombies favor the west window in 1A. The pressure continues on later normal waves. Keep watching the boards even after a repair. |
+| B05 | Cross Street | Get prone before the car stops. Stay down until the last shot. |
+| B06 | Watch Your Step | The mines flash before and after arming. Jump past each contact mine. PhD Flopper and PhD Slider protect you. Shooting is ineffective. |
+| B07 | Lights Out | Vision drops out in short bursts for about one minute. Silver armor protects against it. |
+| B08 | Hair Trigger | Avoid hitting the yellow bomb in 1A with gunfire or a grenade. Detonation ends the match for everyone. |
+| B09 | Twister | Separate from teammates. A storm rated EF1 through EF5 pulls and throws players for 18 seconds. Airborne collisions can down you both. |
+| B10 | Whiteout | Visibility drops for about 28 seconds. Watch the floor through the flurries. |
+| B11 | Thermostat | Keep the shared temperature between 8 and 32 °C. Outside that range movement slows. Each 250-point adjustment changes the temperature by ten degrees. Stand to heat or crouch to cool. |
+| B12 | Express | A three-second warning precedes the train. Leave the rails in 1A. The train keeps returning from alternating directions. |
+| B13 | Bad Plumbing | Stay away from the green shed. It moves every 25 seconds, grows more hazardous and draws extra zombies through nearby windows. |
+| B14 | Last Strike | Break the red seal in 1A within 16 seconds. If you miss it, everyone takes repeated damage until the seal breaks or the wave ends. |
+| B15 | Surge | Reach the upper gallery in 20 seconds. Stairs and upstairs rooms provide high ground. The sofa and table do not. |
 
-## Rare · 11%
+## Reference and adaptations
 
-| Roll | Effect |
-| --- | --- |
-| DEATH MACHINE | Drops a Death Machine at one player. |
-| INSTA-KILL | Drops Insta-Kill at one player. |
-| ON THE HOUSE | Everyone gets a random missing perk, or 1,500 points if unavailable. |
-| LOOT PINATA | The first four kills drop a Death Machine, Insta-Kill, Max Ammo and Double Points in order. |
-| TURBO HORDE | Zombies use the fastest supported sprint. |
-| TRAFFIC LIGHT | The horde switches between walking and sprinting every five seconds. |
-| GOLD RUSH | The first six kills drop gold chips. Each pickup gives everyone 500 points. |
-| VORTEX | Four red chips pull nearby players horizontally for four seconds each. Sprint away before they go off. |
+The [public creator guide](https://steamcommunity.com/workshop/filedetails/discussion/3587150505/838375593880857976/) and [update history](https://steamcommunity.com/sharedfiles/filedetails/changelog/3587150505) inform the rules. Gameplay examples include the [round 20 draw](https://www.youtube.com/watch?v=X_1XJym91sM&t=800s), [intermittent darkness](https://www.youtube.com/watch?v=vaTGaJoW_ec&t=170s), [bomb warning](https://www.youtube.com/watch?v=aD8WVBgDOmM&t=705s) and [round 29 draw](https://www.youtube.com/watch?v=0dA8rcBd3-0&t=1680s).
 
-## Legendary · 3%
-
-| Roll | Effect |
-| --- | --- |
-| JACKPOT | Everyone gets 7,777 points. |
-| KINGPIN | One crowned sprinter gets eight times its normal health and a boss meter. Kill it for 2,000 points each and a Max Ammo drop. |
-| CHAIN REACTION | A kill halves the remaining health of nearby enemies within 180 units and line of sight. It leaves at least 1 HP. |
-| MELTDOWN | Four salvos place a red chip at every active player. One salvo can charge each player only once. |
-| FULL SEND | Drops Max Ammo, Double Points and a Death Machine in rapid succession. |
-
-## Pickups and hazards
-
-A gold chip has a star. Run over it or a tennis ball within 15 seconds to collect it for the team. Pickups require an unobstructed view within 48 units.
-
-A red chip has an X. It spins faster and rises before going off. The striped ring around it marks the danger zone on flat ground. Move more than 88 units away or get behind solid cover within 2.5 seconds. Vortex gives you four seconds. A hit costs up to 300 points. A second hit within one second costs nothing. These props disappear at the round boundary.
-
-See the [server script](../gameplay/roulette.gsc) for the catalog, stacking rules, timers and scoring. These are the rules in the source. Check them in a local build using the [playtest checklist](INSTALL.md#5-playtest-checklist).
+The public evidence leaves gaps. The names, odds, timing, apartment-specific interactions, room layout and tuning here are original project choices. Last Strike fills an unidentified legendary slot. Grid Failure and the Boiler Guard are separate apartment events. The [guard's reward](https://steamcommunity.com/workshop/filedetails/discussion/3587150505/603044224651233213/) informed the Steam Purge power. Broken Pane and Bad Plumbing use the regular window entrances to preserve the no-floor-spawn rule. These guides describe the source implementation. Verify interactions in solo and co-op before publishing a build.

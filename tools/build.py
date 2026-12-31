@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from . import courtyard, furnish, iwmap, level, points, stage_markers
+    from . import courtyard, entries, furnish, iwmap, level, points, stage_markers
 else:
     import courtyard
+    import entries
     import furnish
     import iwmap
     import level
@@ -26,8 +27,8 @@ MARKERS = "data/gameplay.json"
 SKY = (-1152, -1216, -192, 1280, 1232, 768)
 VOLUMES = [
     ("volume_sun", "sun_volume", (-1072, -1120, -160, 1184, 1192, 576)),
-    ("umbra_volume", "umbra_volume", (-672, -784, -32, 848, 656, 420)),
-    ("volume_fpstool", "volume_fpstool", (-672, -784, -32, 848, 656, 420)),
+    ("umbra_volume", "umbra_volume", (-752, -824, -32, 848, 840, 420)),
+    ("volume_fpstool", "volume_fpstool", (-752, -824, -32, 848, 840, 420)),
 ]
 
 
@@ -111,7 +112,7 @@ def _unit_1a_lights(scene):
 
     # Linear pendant over the island and under-cabinet task lights
     # angled toward the backsplash.
-    _spot(scene, (213, 376, 97), WHITE, 10.3, 133, 118, shadow=True)
+    _spot(scene, (237.42, 372.66, 75.66), WHITE, 9.6, 112, 118, shadow=True)
     for y in (363, 408, 448):
         _spot(scene, (145, y, 77), PENDANT, 8.5, 71, 115, target=(137, y, 54), cut_on=3)
 
@@ -171,17 +172,20 @@ PROBES = {
     ],
     "unit_2b": [
         (78, 61, 69, (0, 0, 149, 105)),
-        (67, 147, 74, (0, 105, 149, 157)),
-        (82, 201, 80, (0, 157, 139, 237)),
-        (84, 253, 72, (0, 237, 139, 290)),
-        (96, 326, 83, (35, 290, 141, 358)),
+        # One continuous capture from the front door past the robot vacuum
+        # and into the bathroom turn. The old x=139 cutoff left a hole in
+        # the lighting at the bend, directly under the upstairs sideboard.
+        (94, 163, 77, (-6, 105, 188, 203)),
+        (84, 239, 72, (0, 203, 139.25, 290)),
+        (96, 326, 83, (0, 290, 141.5, 358)),
         (217, 26, 83, (149, 0, 276, 46)),
+        (170, 59, 79, (149, 46, 188, 105)),
         (218, 164, 78, (188, 46, 276, 203)),
-        (181, 248, 83, (139, 203, 276, 283)),
-        (223, 318, 72, (141, 283, 276, 371)),
+        (181, 248, 83, (139.25, 203, 276, 290)),
+        (223, 318, 72, (141.5, 290, 276, 371.25)),
     ],
     "unit_1b": [
-        (124, 118, 75, (0, 0, 151, 245)),
+        (124, 118, 75, (-6, 0, 151, 245)),
         (174, 103, 75, (151, 0, 275, 245)),
         (83, 282, 75, (0, 245, 275, 358)),
     ],
@@ -234,10 +238,10 @@ def _unit_number(scene, x, y, z, code, west):
 
 def wayfinding(scene):
     for x, y, z, code, west in (
-        (153.5, 51, 151.5, "1A", False),
-        (445, -89, 76, "1B", True),
+        (166.5, 51, 151.5, "1A", False),
+        (445, -63.5, 124, "1B", True),
         (140, -7, 268, "2A", False),
-        (445, -89, 268, "2B", True),
+        (445, -53.5, 316, "2B", True),
     ):
         _unit_number(scene, x, y, z, code, west)
 
@@ -269,6 +273,12 @@ def build_level():
     furnish.garden(scene)
     courtyard.roofs(scene)
     wayfinding(scene)
+    entries.court(scene, level.SCALE, level.STOREY)
+    for entry in entries.WINDOWS:
+        marker = entry.marker(level.xy, level.STOREY)
+        entries.surround(scene, marker)
+        origin = tuple(entries.local(marker, 0, 65, 106))
+        scene.lights.append(level.Light(origin, (0.92, 0.955, 1), 164, 4.3))
     sky_seal(scene)
     return scene
 

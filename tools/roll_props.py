@@ -1,77 +1,32 @@
-"""Original roulette pickups, hazards and headwear for the local build.
-
-Generate each mesh and its finish together, without a game asset dependency.
-"""
+"""Procedural meshes and small texture atlases for the apartment events."""
 
 from __future__ import annotations
 
 import math
 import random
-
-if __package__:
-    from . import malik
-else:
-    import malik
-
-BALL = "nb_tennis_ball"
-CONE = "nb_traffic_cone"
-GOLD = "nb_gold_chip"
-RED = "nb_red_chip"
-CROWN = "nb_crown"
-RING = "nb_chip_ring"
-MODELS = (BALL, CONE, GOLD, RED, CROWN, RING)
+import struct
 
 
-def _revolve(name, profile, segments, *, peaks=0, loop=False):
-    """Turn a closed profile (radius, height, U-independent shade row) into OBJ."""
-    lines = [f"o {name}", f"usemtl {name}_paint"]
-    points = []
-    tex = []
-    normals = []
-    faces = []
-    previous = []
-    rows = profile + [(*profile[0][:2], 1)] if loop else profile
-    for i, (radius, height, v) in enumerate(rows):
-        row = []
-        r0, z0, _ = profile[i - 1 if loop else max(0, i - 1)]
-        r1, z1, _ = profile[(i + 1) % len(profile) if loop else min(len(profile) - 1, i + 1)]
-        dr, dz = r1 - r0, z1 - z0
-        for j in range(segments + 1):
-            u = j / segments
-            x, y = math.cos(math.tau * u), math.sin(math.tau * u)
-            if loop and i == len(profile):
-                vertex = 1 + j % segments
-            elif j < segments and (radius or not j):
-                # Raise the upper rim of the crown into eight lobes.
-                # Differentiate the deformed profile in both directions.
-                angle = math.tau * u * peaks
-                wave = 1 - math.cos(angle)
-                lift = max(0, height - 8) * wave
-                points.append((radius * x, radius * y, height + lift))
-                if radius:
-                    slope = dz + (max(0, z1 - 8) - max(0, z0 - 8)) * wave
-                    tilt = max(0, height - 8) * peaks * math.sin(angle) * dr / radius
-                    length = math.hypot(dr, slope, tilt)
-                    normals.append(((x * slope - y * tilt) / length, (y * slope + x * tilt) / length, -dr / length))
-                else:
-                    normals.append((0, 0, -1 if i == 0 else 1))
-                vertex = len(points)
-            else:
-                vertex = row[0][0]
-            tex.append((u, v))
-            row.append((vertex, len(tex)))
-        if previous:
-            for j in range(segments):
-                a, b, c, d = previous[j], previous[j + 1], row[j + 1], row[j]
-                if a[0] != b[0]:
-                    faces.append((a, b, c))
-                if c[0] != d[0]:
-                    faces.append((a, c, d))
-        previous = row
-    for key, values in (("v", points), ("vt", tex), ("vn", normals)):
-        lines.extend(key + " " + " ".join(f"{k:.7f}" for k in row) for row in values)
-    lines.extend("f " + " ".join(f"{p}/{uv}/{p}" for p, uv in face) for face in faces)
-    return "\n".join(lines) + "\n"
+def _rgb_tiff(width, pixels, *, alpha=False, height=None):
+    """Write one uncompressed little-endian strip. Alpha, if present, is straight."""
+    height = width if height is None else height
+    channels = 4 if alpha else 3
+    count = 11 if alpha else 10
+    if len(pixels) != width * height * channels:
+        raise ValueError("Incorrect pixel count")
+    bits = 8 + 2 + count * 12 + 4
+    data = bytearray(struct.pack("<2sHIH", b"II", 42, 8, count))
+    tags = [
+        (256, 4, 1, width), (257, 4, 1, height), (258, 3, channels, bits),
+        (259, 3, 1, 1), (262, 3, 1, 2), (273, 4, 1, bits + 2 * channels),
+        (277, 3, 1, channels), (278, 4, 1, height), (279, 4, 1, len(pixels)), (284, 3, 1, 1),
+    ]
+    if alpha:
+        tags.append((338, 3, 1, 2))
+    for tag in tags:
+        data.extend(struct.pack("<HHII", *tag))
+    data.extend(struct.pack("<I", 0) + bytes([8, 0]) * channels)
+    return bytes(data + pixels)
 
 
 def _finish(paint, seed, size=256):
@@ -82,138 +37,190 @@ def _finish(paint, seed, size=256):
             rgb = paint((x + 0.5) / size, 1 - (y + 0.5) / size)
             fibers = rng.randrange(-10, 11)
             pixels.extend(max(0, min(255, k + fibers)) for k in rgb)
-    return malik._rgb_tiff(size, pixels)
+    return _rgb_tiff(size, pixels)
 
 
-def _felt(u, v):
-    # The seam is a single continuous curve around the ball. Correct the
-    # width for the slope of each bend on the sphere.
-    phase = math.tau * u
-    angle = (v - 0.5) * math.pi
-    bend = 0.86 * math.sin(2 * phase)
-    slope = 1.72 * math.cos(2 * phase) / math.cos(bend)
-    edge = abs(angle - bend) / math.hypot(1, slope)
-    if edge < 0.054:
-        return (249, 252, 232)
-    if edge < 0.077:
-        return (119, 146, 28)
-    # A little paw print on each side of the ball.
-    x, y = ((u - 0.125 + 0.25) % 0.5 - 0.25) * math.tau, angle
-    if (x / 0.212) ** 2 + ((y + 0.096) / 0.16) ** 2 < 1:
-        return (20, 41, 39)
-    for a, b in ((0.086, 0.2), (0.242, 0.088)):
-        if ((abs(x) - a) / 0.071) ** 2 + ((y - b) / 0.102) ** 2 < 1:
-            return (20, 41, 39)
-    return (196, 245, 23)
+# The small equipment shares the casino palette. Keep the origin on the
+# floor except for badges, airborne effects, and attached particles.
+def _token(m, color):
+    m.turn((0, 0, 0), [(0, -1.5), (8, -1.5), (8.5, -1), (8.5, 1), (8, 1.5), (0, 1.5)], color)
+    for z in (-1.6, 1.6):
+        m.cylinder((0, 0, z), 6.1, 0.32, "ink")
+        m.cylinder((0, 0, z * 1.12), 4.9, 0.18, color)
+        for i in range(8):
+            t = i * math.tau / 8
+            m.cylinder((7.1 * math.sin(t), 7.1 * math.cos(t), z), 0.66, .38, "paper", segments=8)
 
 
-def _safety(u, v):
-    if v < 0.11 or v > 0.952:
-        return (37, 38, 42)
-    if 0.32 < v < 0.475 or 0.63 < v < 0.79:
-        return (252, 245, 228)
-    if 0.188 < v < 0.217 and 0.24 < (u * 10 - v * 19) % 1 < 0.74:
-        return (39, 36, 42)
-    return (248, 78, 15)
+def _terminal(m):
+    m.turn((0, 0, 0), [(0, 0), (10, 0), (10, 2), (7, 4), (4, 5), (4, 22), (0, 22)], "coal")
+    m.cylinder((0, 0, 18), 4.2, 2, "sun")
+    m.box((0, 0, 30), (21, 13, 17), "denim")
+    for side in (-1, 1):
+        m.box((0, side * 6.6, 31), (18, 0.45, 11), "ink")
+        for i in (-6, 0, 6):
+            m.box((i, side * 7, 31), (2.5, 0.4, 2.5), "mint")
+    m.cylinder((0, 0, 39.5), 4, 2, "orange")
+
+
+def _pantry(m):
+    m.box((0, 0, 12), (27, 19, 23), "teak")
+    for i in (-1, 1):
+        for z in (2, 22):
+            m.box((0, 9.8 * i, z), (28, 1.7, 3), "oak")
+        for x in (-11, 11):
+            m.box((x, 10 * i, 12), (3, 1.5, 23), "walnut")
+    for x in (-8, 0, 8):
+        for y in (-4, 4):
+            m.bulb((x, y, 24), 4.1, 5.4, "lime" if x != 0 else "red", segments=12)
+            m.cylinder((x, y, 29.5), 0.55, 2, "leaf", segments=8)
+
+
+def _water(m):
+    m.box((0, 0, 15), (17, 17, 30), "paper")
+    m.box((0, -8.6, 22), (12, 1, 10), "steel")
+    for side in (-1, 1):
+        m.cylinder((3 * side, -10, 24), 1.6, 3, "red" if side == -1 else "blue", axis="y")
+    m.turn((0, 0, 30), [(0, 0), (3, 0), (3, 3), (8, 5), (8.5, 7), (8.5, 17), (8, 18), (0, 18)], "cyan")
+    for z in (37, 40, 43, 46):
+        m.cylinder((0, 0, z), 8.8, .8, "denim")
+
+
+def _bomb(m):
+    m.turn((0, 0, 0), [(0, 0), (10, 0), (11, 2), (11, 34), (9, 42), (5, 47), (0, 49)], "coal")
+    for z in (4, 8, 32, 36):
+        m.cylinder((0, 0, z), 11.4, 2, "sun")
+    for side in (-1, 1):
+        m.box((0, side * 10.4, 20), (13, 3, 13), "sun")
+        m.cylinder((0, side * 12, 20), 5.6, 0.8, "ink", axis="y")
+        m.box((0, side * 12.6, 21.4), (2.2, 1, 5), "red")
+        m.box((0, side * 12.6, 17), (2.2, 1, 1.5), "red")
+        m.box((side * 12, 0, 6), (5, 15, 12), "orange")
+    m.bulb((0, 0, 49), 3, 3, "red")
+
+
+def _mine(m, on):
+    m.turn((0, 0, 0), [(0, 0), (12, 0), (13, 2), (12, 3.5), (0, 3.5)], "coal")
+    m.cylinder((0, 0, 3.8), 9.7, 0.8, "sun")
+    m.cylinder((0, 0, 4.4), 8.5, 0.6, "red" if on else "ink")
+    for i in range(8):
+        a = i * math.tau / 8
+        m.cylinder((11 * math.cos(a), 11 * math.sin(a), 3.7), 0.85, 1, "silver", segments=8)
+    m.cylinder((0, 0, 5.7), 3.3, 2.2, "peach" if on else "red")
+
+
+def _car(m, rail=False):
+    m.box((0, 0, 10), (92, 40, 13), "coal")
+    for side in (-1, 1):
+        for x in (-29, 29):
+            m.cylinder((x, side * 20, 9), 8.8, 4, "ink", axis="y")
+            m.cylinder((x, side * 22, 9), 5.8, 1.2, "steel", axis="y")
+        m.box((side * 45, 0, 18), (3, 40, 7), "silver")
+        for y in (-13, 13):
+            m.cylinder((side * 47, y, 20), 3.8, 2, "cream", axis="x")
+    if rail:
+        m.box((0, 0, 40), (89, 40, 48), "red")
+        m.box((0, 0, 48), (90, 41, 21), "ink")
+        m.box((0, 0, 66), (92, 42, 6), "paper")
+        m.box((0, 0, 61), (91, 41, 4), "navy")
+        for j in (-1, 1):
+            m.box((45 * j, 0, 49), (2, 33, 17), "denim")
+            for i in range(-2, 3):
+                m.box((17 * i, 21 * j, 48), (13, 1, 17), "denim")
+            m.box((0, 21 * j, 32), (90, 1, 3.5), "sun")
+    else:
+        m.box((0, 0, 21), (88, 39, 12), "denim")
+        m.box((-6, 0, 33), (49, 36, 14), "ink")
+        m.box((-6, 0, 41), (51, 38, 3), "blue")
+        for i in (-1, 1):
+            for j in (0, 1):
+                m.box((-18 + 23 * j, i * 18.1, 34), (20, 0.5, 10), "steel")
+                m.box((-18 + 23 * j, i * 19.6, 24), (6, 0.6, 1), "silver")
+
+
+def _rail(m):
+    for x in range(-200, 201, 20):
+        m.box((x, 0, .6), (6, 43, 1.1), "walnut")
+    for y in (-14, 14):
+        m.box((0, y, 1.8), (412, 2.25, 1.8), "steel")
+        m.box((0, y, 2.8), (412, 2.75, .35), "silver")
+
+
+def _shed(m):
+    m.box((0, 0, 30), (32, 29, 60), "leaf")
+    for side in (-1, 1):
+        for i in range(7):
+            m.box((side * 16, 4 * i - 12, 29), (1.7, 1, 55), "pine")
+        m.box((0, side * 15.4, 30), (26, 2, 54), "lime")
+        m.cylinder((0, side * 16.7, 42), 8, 1, "ink", axis="y")
+        for i in range(3):
+            m.cylinder((4 * math.cos(math.tau * i / 3), side * 17.4,
+                        42 + 4 * math.sin(math.tau * i / 3)), 2.85, .7, "sun", axis="y")
+        m.box((8, side * 17, 24), (4, 2, 2), "ink")
+    m.box((0, 0, 61.5), (37, 34, 4), "paper")
+    m.cylinder((10, 8, 67), 3, 11, "steel")
+
+
+def _spiral(m, flakes=False):
+    rng = random.Random(629)
+    for i in range(90):
+        angle = i * .73
+        z = i * 1.42
+        r = rng.uniform(12, 120) if flakes else 5 + i * .5
+        tint = "white" if flakes else ("ice", "steel", "paper", "teak")[i % 4]
+        m.box((math.sin(angle) * r, math.cos(angle) * r, z), (1, 1, 1) if flakes else (6, 3, 2), tint)
+
+
+def _breach(m):
+    # A buckled window frame with a gap at the center. The irregular bits
+    # are fixed ornaments. They cannot become blockers in the AI mesh.
+    for side in (-1, 1):
+        m.box((side * 29, 0, 0), (3, 4, 88), "walnut")
+        m.box((0, 0, side * 43), (60, 4, 3), "walnut")
+        m.box((side * 26, -1, 0), (1.2, 3, 83), "silver")
+        for i in range(9):
+            length = 2 + (i * 13 + 3 * side) % 9
+            m.box((6 * i - 24, 0, (42 - length / 2) * side), (5.8, .45, length), "ice")
+
+
+def _dial(m):
+    m.box((0, 0, 17), (18, 10, 34), "coal")
+    m.box((0, 0, 26), (22, 12, 17), "paper")
+    for j in (-1, 1):
+        m.cylinder((0, j * 6.5, 26), 7.5, 1.8, "blue", axis="y")
+        m.cylinder((0, j * 7.5, 26), 5.5, .6, "ink", axis="y")
+        m.box((0, j * 8, 29), (1.5, .8, 6), "red")
+
+
+BUILDERS = {
+    "token_red": lambda m: _token(m, "red"),
+    "token_blue": lambda m: _token(m, "blue"),
+    "terminal": _terminal,
+    "pantry": _pantry, "cooler": _water, "bomb": _bomb,
+    "mine_on": lambda m: _mine(m, True), "mine_off": lambda m: _mine(m, False),
+    "cab": _car, "streetcar": lambda m: _car(m, True), "track": _rail,
+    "outbuilding": _shed, "twister": _spiral, "flakes": lambda m: _spiral(m, True), "dial": _dial,
+    "breach": _breach,
+}
+
+
+def _mesh_class():
+    if __package__:
+        from . import mixed_props
+    else:
+        import mixed_props
+    return mixed_props.Mesh, mixed_props._paint
+
+
+MODELS = tuple("nb_" + name for name in BUILDERS)
 
 
 def assets():
-    ball = []
-    for k in range(21):
-        t = math.pi * k / 20
-        ball.append((9 * math.sin(t) if 0 < k < 20 else 0, -9 * math.cos(t), k / 20))
-    yield BALL, _revolve(BALL, ball, 36), _finish(_felt, 626), {
-        "surface": "cloth", "gloss": [0, 1.8], "emission": 0.8,
-    }
-    # Origin at the head joint. The base sits just above the forehead.
-    cone = [
-        (0, 3.8, 0.02), (8.4, 3.8, 0.03), (8.8, 4.05, 0.05), (8.8, 4.86, 0.08),
-        (8.5, 5.1, 0.09), (7.2, 5.1, 0.1), (6.82, 5.4, 0.13), (6.48, 5.9, 0.16),
-        (1.81, 20.5, 0.888), (1.78, 21.15, 0.91), (1.56, 21.4, 0.929),
-        (1.16, 21.4, 0.936), (0.98, 21.0, 0.95), (0.98, 19, 0.97), (0, 19, 0.984),
-    ]
-    yield CONE, _revolve(CONE, cone, 24), _finish(_safety, 126), {
-        "surface": "plastic", "gloss": [2.5, 5],
-    }
-
-    # Use both symbols and color. Gold tokens have a starburst, mines have
-    # a dark field, caution stripes and a large white X on both faces.
-    chip = [
-        (0, -1.7, 0.01), (8.0, -1.7, 0.27), (8.5, -1.87, 0.29), (9.0, -2, 0.31),
-        (11.1, -2, 0.38), (11.8, -1.76, 0.4), (12, -1.3, 0.42), (12, 1.3, 0.58),
-        (11.8, 1.76, 0.6), (11.1, 2, 0.62), (9, 2, 0.69), (8.5, 1.87, 0.71),
-        (8, 1.7, 0.73), (0, 1.7, 0.99),
-    ]
-    for name in (GOLD, RED):
-        image = _finish(lambda u, v: _chip(u, v, name == GOLD), 505 if name == GOLD else 112)
-        yield name, _revolve(name, chip, 48), image, {
-            "surface": "plastic", "gloss": [4, 8], "emission": 0.82,
-        }
-
-    rim = [
-        (0, 4, 0.01), (6.3, 4, 0.05), (6.85, 4.2, 0.08), (7.0, 4.55, 0.11),
-        (7.0, 5.1, 0.14), (6.72, 5.35, 0.18), (6.72, 7.2, 0.4), (7.0, 7.55, 0.43),
-        (7.1, 8.0, 0.47), (7.56, 10.2, 0.65), (7.6, 10.5, 0.68), (7.45, 10.62, 0.70),
-        (7.22, 10.62, 0.72), (7.09, 10.48, 0.74), (7.02, 10.2, 0.76),
-        (6.46, 8, 0.81), (6.14, 7.4, 0.85), (5.8, 7.1, 0.89), (0, 7.1, 0.99),
-    ]
-    yield CROWN, _revolve(CROWN, rim, 96, peaks=8), _finish(_gems, 777), {
-        "surface": "metal", "gloss": [6, 10], "emission": 0.45,
-    }
-
-    # A hollow rotating boundary around a live mine. Keep the sight line
-    # through the middle clear and the outside radius equal to the hit test.
-    ring = [
-        (83, -0.5, 0.0), (87.5, -0.5, 0.15), (88, 0.0, 0.23),
-        (88, 0.5, 0.31), (87.5, 1, 0.4), (83, 1, 0.8), (82.5, 0.5, 0.87), (82.5, 0, 0.95),
-    ]
-    yield RING, _revolve(RING, ring, 128, loop=True), _finish(_warning, 88, 512), {
-        "surface": "plastic", "gloss": [1, 3], "emission": 1.2,
-    }
-
-
-def _warning(u, v):
-    if 0.45 < v < 0.75 and (u * 32 - abs(v - 0.6) * 1.8) % 1 < 0.42:
-        return (255, 231, 163)
-    return (242, 21, 5)
-
-
-def _chip(u, v, gold):
-    radius = min(v, 1 - v)
-    rim = (255, 175, 15) if gold else (255, 28, 25)
-    dark = (57, 23, 8) if gold else (36, 8, 18)
-    white = (255, 250, 218)
-    if radius > 0.30:
-        if gold:
-            return white if (u * 12) % 1 < 0.32 else rim
-        return dark if (u * 12 + v * 5) % 1 < 0.32 else rim
-    if radius > 0.265:
-        return dark if radius < 0.278 else white
-    if radius > 0.225:
-        return rim
-    if gold:
-        rays = math.cos(8 * math.tau * u)
-        if radius < 0.144 + 0.057 * rays:
-            return white if radius < 0.075 else rim
-    elif radius < 0.197 and radius * abs(math.cos(2 * math.tau * u)) < 0.072:
-        return (255, 252, 247)
-    return dark
-
-
-def _gems(u, v):
-    if v > 0.83:
-        return (127, 8, 40)
-    if 0.18 < v < 0.4:
-        sector = u * 16
-        cut = abs(sector % 1 - 0.5) * 2.9 + abs(v - 0.29) * 10
-        if cut < 0.28:
-            return (255, 235, 223)
-        if cut < 0.85:
-            return (208, 13, 57) if int(sector) % 2 else (16, 154, 179)
-        if cut < 1.02:
-            return (94, 41, 8)
-    if 0.14 < v < 0.19 or 0.39 < v < 0.43:
-        return (157, 72, 6)
-    if 0.65 < v < 0.73 or 0.445 < v < 0.47:
-        return (255, 238, 136)
-    return (250, 176, 28)
+    mesh_class, paint = _mesh_class()
+    for i, (key, maker) in enumerate(BUILDERS.items()):
+        m = mesh_class()
+        maker(m)
+        spec = {"surface": "metal"}
+        if key in ("mine_on", "flakes", "token_red"):
+            spec["emission"] = 1.15
+        yield MODELS[i], m.obj(MODELS[i]), _finish(paint, 43 + i, 128), spec

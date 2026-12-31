@@ -185,7 +185,11 @@ def reserved(data):
             yield key, nav.proxy(key, marker)
     for gate in data["doors"]:
         yield gate["to"], gate["bounds"]
-    actors = [*data["starts"], *(s for zone in data["zones"] for s in zone["spawns"])]
+    # Check the full triangle extents where a mesh overhangs its clip.
+    # Ignore rugs and the low doormat, below one half-step.
+    for key, (x, y, z, u, v, top) in nav.entrance_sweeps(data):
+        yield key + " approach", (x, y, z + nav.STEP / 2, u, v, top)
+    actors = [*data["starts"], *(s for zone in data["zones"] for s in zone["dog_spawns"])]
     for actor in actors:
         x, y, z = actor["origin"]
         yield f"actor at {x}, {y}, {z}", (x - 20, y - 20, z, x + 20, y + 20, z + nav.HEIGHT)

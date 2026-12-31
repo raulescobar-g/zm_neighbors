@@ -1,6 +1,6 @@
 mapName "zm_neighbors"
 title "Apartment Roulette"
-description "Endless survival. A new roll every round. Double and triple spins. Malik every sixth round."
+description "Survive the horde across four apartments, a courtyard and a garage."
 isZombieMap 1
 maxPlayers 4
 isModMap 0

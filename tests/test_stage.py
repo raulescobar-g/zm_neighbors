@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import os
+import shlex
 import tempfile
 import unittest
+import wave
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import art_assets, build_windows, iwmap, stage
+from tools import art_assets, build_windows, entries, iwmap, malik, music_assets, stage, weapon_assets
 from tools import stage_map as maps
 from tools import stage_markers as markers
 
@@ -36,6 +39,32 @@ def write(root, name, contents):
     return path
 
 
+def dummy_weapons(name):
+    return (
+        f"function {name} () {{ /* load fixture */\n"
+        '    // zm_weapons::load_weapon_spec_from_table("ignored", 0);\n'
+        f'    zm_weapons :: load_weapon_spec_from_table ( "{weapon_assets.DEFAULT_TABLE}", 1 );\n'
+        "    test_inventory();\n}\n"
+    )
+
+
+def dummy_client():
+    source = (
+        "#using scripts\\zm\\_zm_weapons;\n"
+        "function main() { test_template(); include_weapons(); }\n"
+        + dummy_weapons("include_weapons")
+    )
+    return b"\xef\xbb\xbf" + source.replace("\n", "\r\n").encode("ascii")
+
+
+def dummy_weapon_support(root):
+    write(root, "share/raw/" + weapon_assets.DEFAULT_TABLE, ",".join(weapon_assets.COLUMNS) + "\n")
+    write(root, weapon_assets.COMMON, "".join(",".join(r) + "\n" for r in sorted(weapon_assets.references())))
+    fields = set().union(*(weapon_assets.fields(v, False) for v in weapon_assets.VARIANTS))
+    write(root, weapon_assets.EXAMPLE, '"smg_standard_mp" ( "bulletweapon.gdf" ) {\n'
+          + "".join(f'    "{k}" ""\n' for k in sorted(fields)) + "}\n")
+
+
 def dummy_server():
     # Deliberately unlike the stock script. Only the public hook names
     # and syntax matter. Exercise nested braces, fake hooks and CRLF.
@@ -47,6 +76,7 @@ def dummy_server():
     function main ( ) {
         if ( true ) { test_print( "quoted } // and /*" ); }
         zm_usermap :: main ( );
+        level._zombie_custom_add_weapons =&test_weapons;
         home[ 0 ] = "start_zone";
         level.zone_manager_init_func = &test_routes;
         level thread zm_zonemgr::manage_zones ( home );
@@ -54,7 +84,7 @@ def dummy_server():
     }
     function unrelated() { /* { */ }
     """
-    return b"\xef\xbb\xbf" + script.replace("\n", "\r\n").encode("ascii")
+    return b"\xef\xbb\xbf" + (script + dummy_weapons("test_weapons")).replace("\n", "\r\n").encode("ascii")
 
 
 def example_chest():
@@ -132,8 +162,20 @@ class Staging(unittest.TestCase):
         silent.__enter__()
         self.addCleanup(silent.__exit__, None, None, None)
         write(self.project, "data/gameplay.json", (ROOT / "data/gameplay.json").read_bytes())
-        for file in (ROOT / "gameplay").glob("*.gsc"):
-            write(self.project, f"gameplay/{file.name}", file.read_bytes())
+        for name in stage.SCRIPTS:
+            relative = f"gameplay/{name}.gsc"
+            write(self.project, relative, (ROOT / relative).read_bytes())
+        write(self.project, "data/jukebox.json", (ROOT / "data/jukebox.json").read_bytes())
+        self.slots = (1, 12, 47)
+        for index in self.slots:
+            stream = BytesIO()
+            with wave.open(stream, "wb") as audio:
+                audio.setparams((2, 2, 48000, 0, "NONE", ""))
+                audio.writeframes(bytes([index]) * 32)
+            write(self.project, f"{music_assets.LIBRARY}/{index:02}.wav", stream.getvalue())
+        self.header = "Name,FileSpec," + ",".join(music_assets.MIX)
+        write(self.root, music_assets.ALIAS_DIR + "/user_aliases.csv", self.header + "\r\nunrelated,asset.wav\r\n")
+        write(self.root, stage.SZC, '{"Name":"zm_neighbors",\r\n"Sources":[{"Name":"prior"},],}\r\n')
         write(
             self.project,
             stage.MAP,
@@ -147,12 +189,13 @@ class Staging(unittest.TestCase):
         )
         write(self.root, stage.MAP, dummy_template())
         write(self.root, stage.GSC, dummy_server())
-        write(self.root, stage.CSC, "function main() { /* client must remain untouched */ }")
+        write(self.root, stage.CSC, dummy_client())
+        dummy_weapon_support(self.root)
         write(
             self.root,
             stage.ZONE,
             "scriptparsetree,scripts/zm/zm_neighbors.gsc // fixture\n"
-            "scriptparsetree,scripts/zm/zm_neighbors.csc\n",
+            "scriptparsetree,scripts/zm/zm_neighbors.csc\nsound,zm_neighbors\n",
         )
         self.prefabs = {}
         for role, stem in maps.PREFABS.items():
@@ -162,6 +205,11 @@ class Staging(unittest.TestCase):
                 if role == "box"
                 else [iwmap.entity("test/" + role, "trigger_use", {"targetname": target})]
             )
+            if role == "window":
+                inners = [
+                    iwmap.entity("mock/front", "script_struct", {"targetname": "exterior_goal"}),
+                    iwmap.entity("mock/wood", "zbarrier_mock", {"targetname": "boards"}),
+                ]
             self.prefabs[role] = write(
                 self.root, "map_source/" + maps.CORE + stem + ".map", fake_map("example", inners)
             )
@@ -195,9 +243,9 @@ class Staging(unittest.TestCase):
         contents = {
             ".map": dummy_template(),
             ".gsc": dummy_server(),
-            ".csc": "function main() { test_template(); }",
-            ".zone": "scriptparsetree,scripts/zm/template.gsc\nscriptparsetree,scripts/zm/template.csc\n",
-            ".szc": "sound=template\n",
+            ".csc": dummy_client(),
+            ".zone": "scriptparsetree,scripts/zm/template.gsc\nscriptparsetree,scripts/zm/template.csc\nsound,template\n",
+            ".szc": '{"Name":"template","Sources":[]}\n',
             ".png": b"\x89PNG\r\n\x1a\nbinary template \xff",
         }
         for name in stage.TEMPLATE_FILES:
@@ -218,7 +266,6 @@ class Staging(unittest.TestCase):
         self.assertIn(b"test_zm_neighbors()", fresh[stage.CSC])
         self.assertIn(b"zm_neighbors.gsc", fresh[stage.ZONE])
         self.assertEqual(fresh[stage.GSC], dummy_server())
-        self.assertNotIn(b"neighbors_roulette", fresh[stage.GSC])
         for name in added:
             if name.endswith(".png"):
                 self.assertEqual(fresh[name], original[stage.TEMPLATE + "/" + name.replace("zm_neighbors", "template")])
@@ -274,21 +321,27 @@ class Staging(unittest.TestCase):
         self.assertIn('"ssi" "authored_sky"', source)
         self.assertIn("stock_fog", source)
         self.assertEqual(source.count('"model" "local_actor"'), 7)
-        self.assertEqual(source.count('"classname" "misc_prefab"'), 9)
+        self.assertEqual(source.count('"classname" "misc_prefab"'), 9 + len(entries.WINDOWS))
         self.assertEqual(source.count('"targetname" "initial_spawn_points"'), 4)
         self.assertEqual(source.count('"targetname" "player_respawn_point"'), 4)
-        self.assertEqual(source.count('"targetname" "zombie_door"'), 12)
+        self.assertEqual(source.count('"targetname" "zombie_door"'), 14)
         self.assertEqual(source.count('"classname" "script_brushmodel"'), 7)
-        self.assertEqual(source.count('"classname" "trigger_use"'), 19)
+        self.assertEqual(source.count('"classname" "trigger_use"'), 14)
         self.assertNotIn('"zombie_cost" "0"', source)
-        self.assertEqual(source.count('"targetname" "nb_return_hint"'), 2)
-        self.assertNotIn('"target" "nb_return"', source)
-        for key in set(markers.LINKS.values()) - {"return"}:
+        self.assertEqual(source.count('"targetname" "nb_return"'), 1)
+        self.assertEqual(source.count('"target" "nb_return"'), 2)
+        for key in markers.LINKS.values():
             faces = [e.fields for e in compiled.entities if e.fields.get("target") == "nb_" + key]
             self.assertEqual(len(faces), 2)
             self.assertEqual(faces[0], faces[1])
             self.assertEqual(faces[0]["script_flag"], "nb_open_" + key)
             self.assertEqual(faces[0]["cursorhint"], "HINT_ACTIVATE")
+            self.assertGreater(int(faces[0]["zombie_cost"]), 0)
+            if key == "return":
+                self.assertEqual(faces[0]["zombie_cost"], "1250")
+                shutter = next(e for e in compiled.entities if e.fields.get("targetname") == "nb_return")
+                self.assertIn(markers.GATE_MATERIAL, shutter.raw)
+                self.assertLess(float(shutter.fields["script_vector"].split()[2]), 0)
         self.assertNotIn("treasure_chest_use", source)  # in the referenced local prefab
         for name in markers.ZONES:
             target = name + "_spawners"
@@ -299,7 +352,7 @@ class Staging(unittest.TestCase):
             self.assertTrue(all(e.fields["target"] == target and e.brushes == 1 for e in volumes))
             self.assertGreaterEqual(
                 sum(
-                    e.fields.get("targetname") == target and e.fields.get("script_string") == "find_flesh"
+                    e.fields.get("targetname") == target and e.fields.get("script_noteworthy") == "spawn_location"
                     for e in compiled.entities
                 ),
                 2,
@@ -311,50 +364,41 @@ class Staging(unittest.TestCase):
             copy = self.root / stage.BACKUP / Path(name).name
             self.assertEqual(copy.read_bytes(), self.before[name])
 
-    def test_script_lifecycle_and_only_one_quest_controller(self):
+    def test_stock_script_retains_zone_manager_and_adds_both_hooks(self):
         stage.stage(self.root, apply=True)
-        blob = (self.root / stage.GSC).read_bytes()
-        self.assertTrue(blob.startswith(b"\xef\xbb\xbf"))
-        self.assertNotIn(b"\n", blob.replace(b"\r\n", b""))
-        script = stage.unpack(blob)
-        start, end = stage._function(stage._mask(script), "main")
-        main = script[start:end]
-        self.assertLess(main.index("dog_rounds_allowed = true"), main.index("zm_usermap"))
-        self.assertLess(main.index("level.dog_setup_func = &neighbors_malik"), main.index("zm_usermap"))
-        self.assertLess(main.index("manage_zones"), main.index("thread neighbors_circuit"))
-        self.assertIn("test_after();", main)
-        self.assertIn("function unrelated()", script)
-        a, b = stage._function(stage._mask(script), "test_routes")
-        self.assertIn("fake_flag()", script[a:b])
-        self.assertEqual(script[a:b].count("add_adjacent_zone"), 7)
-        self.assertEqual(script.count("thread neighbors_circuit()"), 1)
-        self.assertEqual(script.count("function neighbors_circuit()"), 1)
-        self.assertIn('GetEntArray( "nb_return_hint", "targetname" )', script)
-        for key in set(markers.LINKS.values()) - {"return"}:
-            self.assertIn(f'names["nb_open_{key}"]', script)
-        self.assertIn('door.zombie_cost', script)
-        self.assertEqual(script.count("thread neighbors_roulette()"), 1)
-        self.assertEqual(script.count("function neighbors_malik()"), 1)
-        zone = (self.root / stage.ZONE).read_text()
+        original = self.before[stage.GSC]
+        lines = b"".join(
+            f'    zm_zonemgr::add_adjacent_zone( "{a}", "{b}", "nb_open_{key}" );\r\n'.encode("ascii")
+            for (a, b), key in markers.LINKS.items()
+        )
+        self.assertEqual(len(lines.splitlines()), 7)
+        body = (self.root / stage.GSC).read_bytes()
+        self.assertTrue(body.startswith(b"\xef\xbb\xbf"))
+        self.assertNotIn(b"neighbors_music", body)
+        self.assertEqual(body.count(b"    nb_cabinets();"), 1)
+        self.assertEqual(body.count(b"level thread neighbors_draw();"), 1)
+        self.assertIn(b"manage_zones ( home );\r\n    level thread neighbors_draw();", body)
+        self.assertIn(b"fake_flag(); \r\n" + lines + b"}", body)
+        self.assertTrue(body.endswith(stage.scripts().replace("\n", "\r\n").encode("ascii")))
+        self.assertIn(b"    function unrelated() { /* { */ }", body)
+        self.assertLess(body.rindex(b"#using "), body.index(b"#precache"))
+        self.assertEqual(body.count(b"#using scripts\\shared\\clientfield_shared;"), 1)
+        self.assertLess(body.index(b"level.dog_rounds_allowed = true;"), body.index(b"zm_usermap :: main"))
+        self.assertLess(body.index(b"level.dog_setup_func = &neighbors_malik;"), body.index(b"zm_usermap :: main"))
+        self.assertEqual(body.count(b"level.dog_setup_func"), 1)
         for name in art_assets.RUNTIME_MODELS:
-            self.assertEqual(script.count(f'#precache( "model", "{name}" );'), 1)
-            self.assertEqual(zone.splitlines().count("xmodel," + name), 1)
-        for module in (
-            r"zm\_zm_score", r"zm\_zm_powerups", r"zm\_zm_perks", r"shared\clientfield_shared", r"shared\ai\zombie_utility",
-        ):
-            self.assertEqual(script.count("#using scripts\\" + module + ";"), 1)
-        ordered = [
-            "shutter DisconnectPaths()",
-            'flag::wait_till( "power_on" )',
-            'active waittill( "trigger"',
-            "zm_utility::is_player_valid",
-            "active Delete()",
-            "shutter ConnectPaths()",
-            'flag::set( "nb_open_return" )',
-            "shutter Delete()",
-        ]
-        offsets = [script.index(h) for h in ordered]
-        self.assertEqual(sorted(offsets), offsets)
+            self.assertEqual(body.count(f'#precache( "model", "{name}" );'.encode()), 1)
+        client = (self.root / stage.CSC).read_bytes()
+        self.assertEqual(client, stage.repack(stage.patch_csc(stage.unpack(dummy_client())), dummy_client()))
+        for script in (client, body):
+            self.assertTrue(script.startswith(b"\xef\xbb\xbf"))
+            self.assertNotIn(b"\n", script.replace(b"\r\n", b""))
+            self.assertEqual(script.count(weapon_assets.TABLE.encode()), 1)
+            self.assertLess(script.index(weapon_assets.DEFAULT_TABLE.encode()), script.index(weapon_assets.TABLE.encode()))
+            self.assertLess(script.index(weapon_assets.TABLE.encode()), script.index(b"test_inventory();"))
+        self.assertEqual((self.root / stage.ZONE).read_text(),
+                         stage.patch_zone(self.before[stage.ZONE].decode()))
+        self.assertNotIn(b"\n", body.replace(b"\r\n", b""))
 
     def test_real_project_in_synthetic_local_usermap(self):
         # Exercise the complete shipped brush file, with the actor class used
@@ -381,9 +425,21 @@ class Staging(unittest.TestCase):
         models = {e.fields["model"] for e in doc.entities if e.kind == "misc_model"}
         all_models = {p.stem for p in (self.root / art_assets.MODELS).glob("*.XMODEL_BIN")}
         self.assertEqual(models | set(art_assets.RUNTIME_MODELS), all_models)
-        self.assertTrue(models.isdisjoint(art_assets.RUNTIME_MODELS))
+        self.assertEqual(gdt.count('"type" "rigid"'), len(all_models) - 1)
         self.assertEqual(gdt.count('"type" "animated"'), 1)
-        self.assertIn('"nb_malik" ( "xmodel.gdf" )', gdt)
+        actor = gdt.split(f'"{malik.MODEL}" ( "xmodel.gdf" )', 1)[1].split("}", 1)[0]
+        self.assertIn('"type" "animated"', actor)
+        self.assertNotIn(malik.MODEL, models)
+        self.assertIn(malik.COAT, actor)
+        self.assertIn(malik.TRIM, actor)
+        self.assertEqual((self.root / stage.ZONE).read_text().count(f"xmodel,{malik.MODEL}\n"), 1)
+        self.assertEqual(
+            {p.name for p in (self.root / art_assets.TEXTURES).glob("*.tif")},
+            {p.name for p in (ROOT / "art/textures").glob("*.tif")}
+            | {name + "_paint.tif" for name in art_assets.RIGID_PROPS}
+            | {name + ".tif" for name in weapon_assets.ICONS}
+            | {name + ".tif" for name in (malik.COAT, malik.NORMAL, malik.TRIM)},
+        )
         self.assertGreater(len(models), 100)
         for model in all_models:
             self.assertIn(f'"{model}" ( "xmodel.gdf" )', gdt)
@@ -393,17 +449,14 @@ class Staging(unittest.TestCase):
             self.assertEqual((self.root / art_assets.TEXTURES / image.name).read_bytes(), image.read_bytes())
         self.assertNotIn("discarded_geometry", text)
         self.assertEqual(text.count('"classname" "actor_spawner_zm_usermap_zombie"'), 7)
-        self.assertEqual(text.count('"script_noteworthy" "riser_location"'), 31)
+        self.assertNotIn("riser_location", text)
+        self.assertNotIn("find_flesh", text)
+        self.assertEqual(text.count('"script_noteworthy" "dog_location"'), 31)
         self.assertEqual(text.count('"script_noteworthy" "zombie_dog_spawner"'), 1)
         self.assertEqual(text.count('"classname" "actor_spawner_zm_factory_zombie_dog"'), 1)
-        locations = {}
-        for kind in ("dog_location", "riser_location"):
-            locations[kind] = {
-                (e.fields["targetname"], e.fields["origin"], e.fields["angles"])
-                for e in doc.entities if e.fields.get("script_noteworthy") == kind
-            }
-        self.assertEqual(len(locations["dog_location"]), 31)
-        self.assertEqual(locations["dog_location"], locations["riser_location"])
+        self.assertEqual(text.count('"script_noteworthy" "spawn_location"'), 2 * len(entries.WINDOWS))
+        uses = [e.fields for e in doc.entities if e.kind == "trigger_use"]
+        self.assertCountEqual([e["targetname"] for e in uses], ["zombie_door"] * 14)
         for e in doc.entities:
             if e.kind == "misc_prefab" and "spawnable_weapon_" in e.fields["model"]:
                 self.assertEqual(e.fields["origin"].split()[2], "0")
@@ -486,12 +539,81 @@ class Staging(unittest.TestCase):
             stage.stage(self.root, apply=True)
         record = self.root / stage.BACKUP / "manifest.json"
         manifest = json.loads(record.read_text())
+        client = (self.root / stage.CSC).read_bytes()
         manifest["generated"][stage.CSC] = stage._digest(self.before[stage.CSC])
         record.write_text(json.dumps(manifest))
         with self.assertRaisesRegex(ValueError, "Invalid generated"):
             stage.stage(self.root, restore=True, apply=True)
-        self.assertEqual((self.root / stage.CSC).read_bytes(), self.before[stage.CSC])
+        self.assertEqual((self.root / stage.CSC).read_bytes(), client)
         self.assertTrue((self.root / model).exists())
+
+    def remove_box_for_legacy_fixture(self, manifest):
+        del manifest["files"][stage.CSC]
+        (self.root / stage.BACKUP / Path(stage.CSC).name).unlink()
+        write(self.root, stage.CSC, self.before[stage.CSC])
+        for target in weapon_assets.TARGETS:
+            del manifest["generated"][target]
+            (self.root / target).unlink()
+
+    def test_upgrade_four_file_backup_preserves_client_and_never_edits_stock_weapons(self):
+        stage.stage(self.root, apply=True)
+        backup = self.root / stage.BACKUP
+        record = backup / "manifest.json"
+        manifest = json.loads(record.read_text())
+        self.remove_box_for_legacy_fixture(manifest)
+        manifest["version"] = 3
+        record.write_text(json.dumps(manifest))
+        original = self.before[stage.CSC] + b"// previous local client addition\r\n"
+        client = write(self.root, stage.CSC, original)
+        with self.assertRaisesRegex(ValueError, "different build"):
+            stage.stage(self.root, apply=True)
+        with self.assertRaisesRegex(ValueError, "Stage the current"):
+            build_windows._staged(self.root)
+        stage.stage(self.root, apply=True, restore=True)
+        self.assertEqual(client.read_bytes(), original)
+        stage.stage(self.root, apply=True)
+        self.assertEqual((backup / client.name).read_bytes(), original)
+        self.assertTrue(client.read_bytes().endswith(b"// previous local client addition\r\n"))
+        self.assertEqual(json.loads(record.read_text())["version"], stage.VERSION)
+        build_windows._staged(self.root)
+        for target, blob in weapon_assets.files().items():
+            self.assertEqual((self.root / target).read_bytes(), blob)
+        for key in ("share/raw/" + weapon_assets.DEFAULT_TABLE, weapon_assets.COMMON, weapon_assets.EXAMPLE):
+            self.assertEqual((self.root / key).read_bytes(), self.before[key])
+        stage.stage(self.root, apply=True, restore=True)
+        self.assertEqual(client.read_bytes(), original)
+        self.assertFalse(any((self.root / key).exists() for key in weapon_assets.TARGETS))
+
+    def test_missing_common_model_preexisting_weapon_and_edited_client_block_all_writes(self):
+        common = self.root / weapon_assets.COMMON
+        common.write_bytes(self.before[weapon_assets.COMMON].replace(b"xmodel,wpn_t7_smg_ap9_view", b"missing"))
+        before = file_tree(self.root)
+        with self.assertRaisesRegex(ValueError, "Missing common weapon reference"):
+            stage.stage(self.root, apply=True)
+        self.assertEqual(file_tree(self.root), before)
+        common.write_bytes(self.before[weapon_assets.COMMON])
+        file = write(self.root, weapon_assets.GDT, b"pre-existing")
+        before = file_tree(self.root)
+        with self.assertRaisesRegex(ValueError, "Pre-existing asset"):
+            stage.stage(self.root, apply=True)
+        self.assertEqual(file_tree(self.root), before)
+        file.unlink()
+        stage.stage(self.root, apply=True)
+        for key in (stage.CSC, *weapon_assets.TARGETS):
+            file = self.root / key
+            pristine = file.read_bytes()
+            file.write_bytes(pristine + b"edit")
+            before = file_tree(self.root)
+            with self.assertRaisesRegex(ValueError, "Local edits"):
+                stage.stage(self.root, apply=True, restore=True)
+            self.assertEqual(file_tree(self.root), before)
+            file.write_bytes(pristine)
+        record = self.root / stage.BACKUP / "manifest.json"
+        partial = json.loads(record.read_text())
+        del partial["generated"][weapon_assets.CSV]
+        record.write_text(json.dumps(partial))
+        with self.assertRaisesRegex(ValueError, "Missing or outdated Mystery Box"):
+            build_windows._staged(self.root)
 
     def test_repeat_restore_and_restage(self):
         stage.stage(self.root, apply=True)
@@ -506,15 +628,191 @@ class Staging(unittest.TestCase):
         stage.stage(self.root, apply=True)
         self.assertEqual(first, file_tree(self.root))
 
+    def test_jukebox_streams_large_files_and_detects_edits_during_copy(self):
+        path = self.project / music_assets.LIBRARY / "01.wav"
+        with wave.open(str(path), "wb") as audio:
+            audio.setparams((2, 2, 48000, 0, "NONE", ""))
+            audio.writeframes(bytes(2 * 1024 * 1024 + 128))
+        source = music_assets.Recording.inspect(path)
+        target = f"{music_assets.FOLDER}/{music_assets.SONGS[1]}.wav"
+        original = Path.read_bytes
+
+        def small_only(file):
+            self.assertNotEqual(file.suffix, ".wav", "whole-file WAV read")
+            return original(file)
+
+        with patch.object(Path, "read_bytes", small_only):
+            stage.stage(self.root, apply=True)
+            self.assertEqual(stage._existing(self.root, target), source)
+            stage.stage(self.root, apply=True)
+            stage.stage(self.root, restore=True, apply=True)
+            with path.open("r+b") as out:
+                out.seek(-1, 2)
+                out.write(b"x")
+            with self.assertRaisesRegex(ValueError, "Recording changed"):
+                stage._change(self.root, target, None, source)
+            self.assertFalse((self.root / target).exists())
+            self.assertFalse(list((self.root / target).parent.glob(".nb-*")))
+
+    def test_failed_restore_preserves_streamed_audio_even_without_hard_links(self):
+        stage.stage(self.root, apply=True)
+        staged = file_tree(self.root)
+        change, link = stage._change, os.link
+        last = f"{music_assets.FOLDER}/{music_assets.SONGS[47]}.wav"
+        first = self.root / music_assets.FOLDER / f"{music_assets.SONGS[1]}.wav"
+
+        def interrupt(root, name, old, new):
+            if name == last and new is None:
+                self.assertFalse(first.exists())
+                raise OSError("interrupted restore")
+            return change(root, name, old, new)
+
+        def no_backup_link(source, dest):
+            if Path(dest).parent.name.startswith(".nb-restore-"):
+                raise OSError("unsupported")
+            return link(source, dest)
+
+        with patch.object(stage, "_change", interrupt), patch.object(os, "link", no_backup_link):
+            with self.assertRaisesRegex(OSError, "interrupted restore"):
+                stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual(file_tree(self.root), staged)
+        self.assertFalse(list(self.root.glob(".nb-restore-*")))
+
+    def test_optional_jukebox_bank_is_map_scoped_and_restorable_on_v2_upgrade(self):
+        stage.stage(self.root, apply=True)
+        aliases = (self.root / music_assets.CSV).read_text()
+        rows = list(csv.DictReader(StringIO(aliases)))
+        self.assertEqual([r["Name"] for r in rows], [music_assets.SONGS[i] for i in self.slots])
+        for row in rows:
+            self.assertEqual(row["FileSpec"], f'zm_neighbors\\{row["Name"]}.wav')
+            self.assertEqual({k: row[k] for k in music_assets.MIX}, music_assets.MIX)
+        user = music_assets.ALIAS_DIR + "/user_aliases.csv"
+        self.assertEqual((self.root / user).read_bytes(), self.before[user])
+        config = (self.root / stage.SZC).read_bytes()
+        self.assertIn(b'"Name":"prior"', config)
+        self.assertEqual(config.count(b'nb_neighbors_jukebox.csv'), 1)
+        self.assertNotIn(b"\n", config.replace(b"\r\n", b""))
+        # Bootstrapping an installation with only the older three-file backup.
+        backup = self.root / stage.BACKUP
+        record = backup / "manifest.json"
+        manifest = json.loads(record.read_text())
+        del manifest["files"][stage.SZC]
+        self.remove_box_for_legacy_fixture(manifest)
+        manifest["version"] = 2
+        (backup / Path(stage.SZC).name).unlink()
+        for target in music_assets.TARGETS.intersection(manifest["generated"]):
+            del manifest["generated"][target]
+            (self.root / target).unlink()
+        record.write_text(json.dumps(manifest))
+        original = self.before[stage.SZC] + b" \r\n"
+        write(self.root, stage.SZC, original)
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual((self.root / stage.SZC).read_bytes(), original)
+        stage.stage(self.root, apply=True)
+        self.assertEqual((backup / Path(stage.SZC).name).read_bytes(), original)
+        self.assertEqual(json.loads(record.read_text())["version"], stage.VERSION)
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual((self.root / stage.SZC).read_bytes(), original)
+        self.assertFalse(any((self.root / name).exists() for name in music_assets.TARGETS))
+
+    def test_clean_checkout_needs_no_audio_and_no_alias_header(self):
+        for slot in self.slots:
+            (self.project / music_assets.LIBRARY / f"{slot:02}.wav").unlink()
+        (self.root / music_assets.ALIAS_DIR / "user_aliases.csv").unlink()
+        stage.stage(self.root, apply=True)
+        server = (self.root / stage.GSC).read_text(encoding="utf-8-sig")
+        self.assertEqual(server.count('    nb_track( "'), 47)
+        self.assertEqual(server.count('", "", 0.0000 );'), 47)
+        self.assertNotRegex(server, r'nb_radio_|nb_going_down|nb_patio_payout|nb_four_on_the_floor')
+        self.assertEqual((self.root / stage.SZC).read_bytes(), self.before[stage.SZC])
+        self.assertFalse(any((self.root / name).exists() for name in music_assets.TARGETS))
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual((self.root / stage.SZC).read_bytes(), self.before[stage.SZC])
+
+    def test_legacy_recordings_can_only_be_removed_by_verified_restore(self):
+        stage.stage(self.root, apply=True)
+        path = self.root / stage.BACKUP / "manifest.json"
+        manifest = json.loads(path.read_text())
+        for name in music_assets.LEGACY:
+            blob = name.encode("ascii")
+            write(self.root, name, blob)
+            manifest["generated"][name] = stage._digest(blob)
+        path.write_text(json.dumps(manifest))
+        target = sorted(music_assets.LEGACY)[0]
+        write(self.root, target, b"personal edit")
+        with self.assertRaisesRegex(ValueError, "Local edits"):
+            stage.stage(self.root, restore=True, apply=True)
+        self.assertEqual((self.root / target).read_bytes(), b"personal edit")
+        write(self.root, target, target.encode("ascii"))
+        stage.stage(self.root, restore=True, apply=True)
+        self.assertTrue(all(not (self.root / name).exists() for name in music_assets.LEGACY))
+
+    def test_preflight_rejects_same_duration_recording_replaced_after_staging(self):
+        stage.stage(self.root, apply=True)
+        path = self.project / music_assets.LIBRARY / "47.wav"
+        truth = path.read_bytes()
+        path.write_bytes(truth[:-4] + bytes(4))
+        with self.assertRaisesRegex(ValueError, "jukebox library changed"):
+            build_windows._staged(self.root)
+        path.write_bytes(truth)
+        build_windows._staged(self.root)
+
+    def test_audio_validation_prevents_mutation_and_preserves_user_work(self):
+        wave_path = self.project / music_assets.LIBRARY / "12.wav"
+        original = wave_path.read_bytes()
+        for invalid in (b"no audio", original[:-2], original.replace(b"\x80\xbb", b"\x44\xac")):
+            wave_path.write_bytes(invalid)
+            with self.assertRaises(ValueError):
+                stage.stage(self.root, apply=True)
+            self.assertEqual(self.before, file_tree(self.root))
+        wave_path.write_bytes(original)
+        write(self.root, music_assets.CSV, "user file")
+        with self.assertRaisesRegex(ValueError, "Pre-existing"):
+            stage.stage(self.root, apply=True)
+        self.assertEqual((self.root / music_assets.CSV).read_text(), "user file")
+        (self.root / music_assets.CSV).unlink()
+        stage.stage(self.root, apply=True)
+        write(self.root, music_assets.CSV, "hand edit")
+        with self.assertRaisesRegex(ValueError, "Local edits"):
+            stage.stage(self.root, apply=True, restore=True)
+        self.assertEqual((self.root / music_assets.CSV).read_text(), "hand edit")
+        for invalid in ("", self.header + ",Name", "FileSpec,Name"):
+            with self.assertRaises(ValueError):
+                music_assets.aliases(invalid, self.slots)
+
     def test_different_build_restore_first(self):
         stage.stage(self.root, apply=True)
-        quest = self.project / "gameplay/circuit.gsc"
-        quest.write_bytes(quest.read_bytes() + b"// new build\n")
+        markers_path = self.project / "data/gameplay.json"
+        data = markers.read_json(markers_path)
+        data["doors"][0]["cost"] = 975
+        markers_path.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "different build"):
             stage.stage(self.root, apply=True)
         stage.stage(self.root, restore=True, apply=True)
         stage.stage(self.root, apply=True)
-        self.assertIn("new build", (self.root / stage.GSC).read_text())
+        self.assertEqual((self.root / stage.MAP).read_text().count('"zombie_cost" "975"'), 2)
+
+    def test_restore_and_restage_retire_old_runtime_models_and_zone_entries(self):
+        # Simulate a previous three-file install with a script-only model.
+        model = art_assets.MODELS + "/nb_legacy.XMODEL_BIN"
+        with patch.object(art_assets, "convert", return_value={model: b"old runtime prop"}):
+            stage.stage(self.root, apply=True)
+        path = self.root / stage.BACKUP / "manifest.json"
+        manifest = json.loads(path.read_text())
+        extra = {stage.ZONE: b"xmodel,nb_legacy\n", stage.GSC: b"\nfunction legacy() {}\n"}
+        for name, addition in extra.items():
+            file = self.root / name
+            contents = file.read_bytes() + addition
+            file.write_bytes(contents)
+            manifest["files"][name]["staged"] = stage._digest(contents)
+        path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "different build"):
+            stage.stage(self.root, apply=True)
+        stage.stage(self.root, restore=True, apply=True)
+        stage.stage(self.root, apply=True)
+        self.assertFalse((self.root / model).exists())
+        self.assertEqual((self.root / stage.ZONE).read_text(), stage.patch_zone(self.before[stage.ZONE].decode()))
+        self.assertNotIn(b"legacy", (self.root / stage.GSC).read_bytes())
 
     def test_upgrade_two_file_backup_preserves_original_zone(self):
         # Earlier installs managed only the map and GSC.
@@ -523,6 +821,7 @@ class Staging(unittest.TestCase):
         record = backup / "manifest.json"
         manifest = json.loads(record.read_text())
         del manifest["files"][stage.ZONE]
+        self.remove_box_for_legacy_fixture(manifest)
         manifest["version"] = 1
         record.write_text(json.dumps(manifest))
         (backup / Path(stage.ZONE).name).unlink()
@@ -531,9 +830,9 @@ class Staging(unittest.TestCase):
         stage.stage(self.root, restore=True, apply=True)
         self.assertEqual(zone.read_bytes(), original)
         stage.stage(self.root, apply=True)
-        self.assertEqual(json.loads(record.read_text())["version"], 2)
+        self.assertEqual(json.loads(record.read_text())["version"], stage.VERSION)
         self.assertEqual((backup / zone.name).read_bytes(), original)
-        self.assertEqual(zone.read_bytes().count(b"xmodel,nb_malik"), 1)
+        self.assertEqual(zone.read_text(), stage.patch_zone(original.decode()))
         staged = zone.read_bytes()
         zone.write_bytes(staged + b"// hand edit\n")
         with self.assertRaisesRegex(ValueError, "Local edits"):
@@ -587,6 +886,7 @@ class Staging(unittest.TestCase):
             (stage.GSC, "no hooks"),
             (stage.CSC, "no client main"),
             (stage.ZONE, "// no scripts"),
+            (stage.SZC, '{"Name":"other","Sources":[]}'),
             (stage.MAP, fake_map("wrong", [])),
         ]:
             with self.subTest(name=name):
@@ -674,7 +974,8 @@ class Staging(unittest.TestCase):
         self.assertNotIn(maps.PREFABS["box"], source)
         self.assertEqual(level.world.brushes, 2)  # One clip under the new chest.
         jugg = next(e for e in level.entities if maps.PREFABS["juggernog"] in e.fields.get("model", ""))
-        self.assertEqual(float(jugg.fields["angles"].split()[1]) % 360, 0)
+        marker = markers.read_json(self.project / "data/gameplay.json")["perks"]["juggernog"]
+        self.assertEqual(float(jugg.fields["angles"].split()[1]) % 360, (marker["yaw"] + 90) % 360)
 
     def test_nested_prefab_and_path_guards(self):
         child = "_prefabs/zm/elsewhere/child.map"
@@ -708,27 +1009,41 @@ class Staging(unittest.TestCase):
 
 
 class InputChecks(unittest.TestCase):
+    def test_map_description_matches_the_survival_level(self):
+        data = markers.read_json(ROOT / "data/gameplay.json")
+        lines = (ROOT / "gameplay/usermap.info").read_text("ascii").splitlines()
+        info = dict(shlex.split(line) for line in lines)
+        self.assertEqual(len(info), len(lines))
+        self.assertEqual(info["mapName"], Path(stage.MAP).stem)
+        self.assertEqual(info["title"], "Apartment Roulette")
+        self.assertIn("Survive", info["description"])
+        self.assertEqual(int(info["maxPlayers"]), len(data["starts"]))
+        self.assertEqual((info["isZombieMap"], info["isModMap"]), ("1", "0"))
+
     def test_documented_markers_and_errors(self):
         base = markers.read_json(ROOT / "data/gameplay.json")
         markers.validate(base)
         mutations = [
             (("version",), True),
             (("version",), 99),
+            (("wunderfizz", "origin"), base["jukebox"]["origin"]),
+            (("jukebox", "origin"), base["wunderfizz"]["origin"]),
+            (("jukebox", "yaw"), 90),
+            (("wunderfizz", "origin"), [0, 0]),
             (("starts",), []),
             (("starts", 0), base["starts"][1]),
             (("starts", 1, "origin"), [10000, 0, 0]),
-            (("doors", -1, "cost"), 1),
+            (("doors", -1, "cost"), 0),
             (("doors", 1, "cost"), False),
             (("doors", 1, "to"), "zone_unit_2b"),
             (("doors", 0, "bounds"), [0] * 6),
             (("doors", 0, "trigger"), base["doors"][0]["bounds"]),
-            (("zones", 1, "spawns"), []),
+            (("zones", 1, "dog_spawns"), []),
             (("zones", 1, "name"), "start_zone"),
             (("zones", 0, "bounds", 1), base["zones"][0]["bounds"][0]),
             (("perks", "double_tap"), base["perks"]["speed_cola"]),
             (("zones", 3, "bounds"), base["zones"][0]["bounds"]),
-            (("quest", 0, "label"), '" }'),
-            (("quest", 1, "trigger"), base["quest"][0]["trigger"]),
+            (("quest",), []),
             (("power", "yaw"), float("nan")),
             (("power", "yaw"), False),
             (("wallbuys", 0, "origin"), [1, 2]),
@@ -747,7 +1062,7 @@ class InputChecks(unittest.TestCase):
         base["zones"].reverse()
         markers.validate(base)
         entities = "".join(markers.gameplay_entities(base, None))
-        self.assertEqual(entities.count('"targetname" "zombie_door"'), 12)
+        self.assertEqual(entities.count('"targetname" "zombie_door"'), 14)
 
     def test_parser_handles_braces_comments_and_invalid_inputs(self):
         sample = fake_map("material", []).replace("// entity 0", "// }\n/* { } */\n// entity 0")
@@ -770,6 +1085,9 @@ class InputChecks(unittest.TestCase):
             stage.patch_gsc(source.replace("start_zone", "other_zone"))
         with self.assertRaises(ValueError):
             stage.patch_gsc(source.replace("zm_usermap :: main ( );", "// disabled"))
+        for hook in ("dog_rounds_allowed", "dog_setup_func", "dog_round_track_override", "dog_spawn_func"):
+            with self.subTest(hook=hook), self.assertRaisesRegex(ValueError, "gameplay edits"):
+                stage.patch_gsc(source.replace("test_after();", f"level.{hook} = &other;"))
 
 
 if __name__ == "__main__":

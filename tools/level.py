@@ -13,8 +13,9 @@ from itertools import pairwise
 from pathlib import Path
 
 if __package__:
-    from . import iwmap
+    from . import entries, iwmap
 else:
+    import entries
     import iwmap
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +26,14 @@ DX, DY, STOREY = 452, -183, 192
 SCALE = 1.5
 HEAD = 120
 ENTRY_HEAD = 144
+# Clear spans in plan inches, shared by the jambs and the purchasable slabs.
+# The two east doors share the south jamb. Upstairs the coat closet sets
+# the other jamb, so that landing uses a shorter grille.
+FRONT_1A = (135, 211)
+FRONT_1B = (88, 164)
+FRONT_2A = (156, 232)
+FRONT_2B = (108, 164)
+GARAGE_ENTRY = (392, 458)
 CEILING = {"unit_1a": 162, "unit_2b": 171, "unit_1b": 162, "unit_2a": 171}
 # nb_* finishes ship as source in art/. Other names resolve in Mod Tools.
 MATERIALS = {
@@ -65,6 +74,8 @@ MATERIALS = {
     "asphalt": "t7_asphalt_damaged_dark_wet_nw",
     "sky": "sky",
     "clip": "clip_full",
+    "no_perch": "clip_player",
+    "window_clip": "clip_player",
     "seal": "caulk",
     "lawn": "nb_lawn",
     "pane": "nb_slate",
@@ -86,6 +97,13 @@ RECESSED = {
     "garage": [(x, y) for x in (304, 366.5, 429, 491, 554) for y in (390, 453)],
 }
 FLUSH_MOUNTS = [(28, 134), (221, 138), (212, 22)]
+# Local plan coordinates of the two custom cabinets. Their fronts face +X.
+# The widths and depths are in world units, matching the original meshes.
+# Format is owner, pivot x/y in that apartment, width, depth, height.
+CABINETS = {
+    "wunderfizz": ("unit_2a", 126, 257.5, 40, 32, 94),
+    "jukebox": ("unit_2b", 10, 52, 39, 26, 74),
+}
 
 
 def xy(x, y):
@@ -104,6 +122,16 @@ class Solid:
     bounds: tuple
     label: str
     form: str = "box"
+
+    def top_at(self, x, y):
+        """Highest solid point under (x, y), clamped to the brush footprint."""
+        if self.form not in ("ramp_x", "ramp_y"):
+            return self.bounds[5]
+        axis = 0 if self.form == "ramp_x" else 1
+        lo, hi = self.bounds[axis::3]
+        t = min(1, max(0, ((x, y)[axis] - lo) / (hi - lo)))
+        z, h = self.bounds[2::3]
+        return z + (h - z) * t
 
 
 @dataclass(frozen=True)
@@ -188,10 +216,10 @@ def strips(points):
 # Changes from the apartment plans. Leave clear space for each door model
 # supplied by the gameplay layer. The final cut is the garage service entrance.
 CUTS = {
-    ("unit_1a", "w18"): [(139, 181)],
-    ("unit_1a", "w21"): [(417, 457)],
+    ("unit_1a", "w18"): [FRONT_1A],
+    ("unit_1a", "w21"): [GARAGE_ENTRY],
     ("unit_1a", "w20"): [(510, 570)],
-    ("unit_2b", "w9"): [(113, 153)],
+    ("unit_2b", "w9"): [FRONT_2B],
 }
 
 
@@ -386,7 +414,9 @@ _SWINGS = {
         # outward closes the turn between the bedroom and the fire escape.
         "w17": (False, -1),
         "w20": (True, 1),
-        "w27": (True, -1),
+        # Open into the bedroom so the lever and blinds don't narrow the
+        # top landing of the fire escape as two actors turn onto it.
+        "w27": (True, 1),
     },
 }
 
@@ -401,11 +431,6 @@ def _leaf(run, owner, key, p, q, top, half):
         return
     if key not in _SWINGS[owner]:
         if west:
-            if key == "w23":
-                # Leave the coat closet shut so the running lane from the
-                # south end of the island to the garage is unobstructed.
-                run.panel("trim", p, q, 0.5, top - 0.5, -0.75, 0.75)
-                _handle(run, q - 2.75, True, True)
             return
         if key in ("w2", "w5", "w6", "w28"):
             face = run.face(0, -1 if key in ("w2", "w5") else 1)
@@ -474,6 +499,9 @@ def _garage_door(run, p, q, height):
 def _measured_wall(level, owner, wall, ceiling):
     key = wall["id"]
     level.group = f"{owner}/{key}"
+    if owner == "unit_1a" and key == "w23":
+        # The narrow coat closet becomes the kitchen window alcove.
+        return
     if wall["kind"] == "railing":
         return  # the fire escape interrupts the balcony rail
     a, b = wall["a"]
@@ -498,6 +526,19 @@ def _measured_wall(level, owner, wall, ceiling):
             continue
         p, q = start + opening["t0"], start + opening["t1"]
         kind = "shutter" if opening["style"] == "overhead" else opening["type"]
+        if west and key == "w18" and kind == "window":
+            # The former left sash is now the second glazed door leaf.
+            if p < FRONT_1A[1]:
+                continue
+            p = FRONT_1A[1] + 7
+        if west and key == "w4":
+            # Line the lounge opening up with the bath so two actors can
+            # run straight through both jambs without a turn in the hall.
+            p, q = 214.5, 271.5
+        if west and key == "w12":
+            # The bath window feeds the lounge. A pocket opening avoids
+            # funnelling the whole queue around a swinging leaf and handle.
+            p, q, kind = 211, 264, "opening"
         if owner == "unit_2b" and key == "w20":
             p, q = 206, 246  # a clear approach to the chest in the dressing closet
         if owner == "unit_1a" and key == "w13":
@@ -551,10 +592,13 @@ def partition(run, owner, start, end, cuts, ceiling, *, half, room, key=None, ga
                 inside.panel(casing, left, right, high, high + 0.25, 0, 0.4)
 
     previous = start
-    for p, q, kind, sill, top in sorted(cuts):
+    for p, q, kind, sill, top in sorted(entries.apertures(run, cuts, SCALE)):
         segment(previous, p, 0, cap)
         segment(p, q, top, cap)
         previous = q
+        if kind == "barricade":
+            segment(p, q, 0, sill)
+            continue
         if kind == "window":
             segment(p, q, 0, sill)
             _window(run.face(0, room), owner, p, q, sill, top, owner == "unit_2b" and key == "w17")
@@ -646,16 +690,15 @@ def _outlet(face, x, z):
 def _wall_fittings(level, owner):
     level.group = owner + "/wall fittings"
     if owner == "unit_1a":
-        _switch(WallRun(level, True, 58), 184.5, 48)
+        _switch(WallRun(level, True, 58), 214.5, 48)
         _switch(WallRun(level, False, 126.5), 314, 48)
-        _switch(WallRun(level, False, 79.75), 216, 48)
+        _switch(WallRun(level, False, 79.75), 204, 48)
         _switch(WallRun(level, False, 79.75), 307, 48)
-        _switch(WallRun(level, False, 75.25, -1), 215.5, 48)
+        _switch(WallRun(level, False, 75.25, -1), 207, 48)
         # Clear the Quick Revive machine on the west wall of the walk-in.
         for wall, lo, hi, z in (
             (WallRun(level, False, 0), 125.5, 185.75, 82),
             (WallRun(level, True, 185.75, -1), 22, 73, 68),
-            (WallRun(level, True, 490, -1), 220.25, 270.5, 68),
         ):
             wall.panel("trim", lo, hi, z, z + 0.75, 0, 12)
             wall.panel(
@@ -682,13 +725,13 @@ def _wall_fittings(level, owner):
         laundry.panel("putty", 83, 109, h, h + 0.375, 0.625, 0.875)
     entry = WallRun(level, False, 0)
     _outlet(entry, 45, 15.5)
-    entry.panel("trim", 157.75, 162, 83.5, 88.5, 0, 1.625)
+    entry.panel("trim", 167.75, 172, 83.5, 88.5, 0, 1.625)
     for j in range(6):
         h = 84.625 + j * 0.5625
-        entry.panel("putty", 158, 161.75, h, h + 0.25, 1.625, 1.875)
-    entry.panel("trim", 157, 162.5, 47.25, 51, 0, 1.375)
-    entry.panel("black", 157.375, 162.125, 49.5, 50.5, 1.375, 1.625)
-    _switch(entry, 159.75, 44.25)
+        entry.panel("putty", 168, 171.75, h, h + 0.25, 1.625, 1.875)
+    entry.panel("trim", 167, 172.5, 47.25, 51, 0, 1.375)
+    entry.panel("black", 167.375, 172.125, 49.5, 50.5, 1.375, 1.625)
+    _switch(entry, 169.75, 44.25)
     _switch(entry, 186.5, 44.25, 3)
     _switch(WallRun(level, False, 141.5), 248, 46, 2)
     balcony = WallRun(level, True, 290, -1)

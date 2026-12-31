@@ -4,6 +4,8 @@
 function nb_book_malik( number )
 {
     level.next_dog_round = number + 6 - ( number % 6 );
+    if ( number % 6 == 0 && level flag::get( "special_round" ) )
+        IPrintLn( "^3Malik  /  Dog round" );
 }
 
 // Called on the live actor after teleport, before its "visible" event.
@@ -20,7 +22,6 @@ function nb_lose_the_flames()
     // Allow the stock client field to finish setting up, then stop the
     // flame trail and looping fire. Keep spawn lightning and attack sounds.
     wait 0.05;
-    self.nb_malik_visible = true;
     self clientfield::set( "dog_fx", 0 );
     self StopLoopSound();
 }

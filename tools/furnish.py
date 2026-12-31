@@ -11,11 +11,16 @@ import json
 from dataclasses import dataclass
 
 if __package__:
-    from .level import CEILING, ROOT, SCALE, STOREY, xy
+    from .level import CABINETS, CEILING, ROOT, SCALE, STOREY, xy
 else:
-    from level import CEILING, ROOT, SCALE, STOREY, xy
+    from level import CABINETS, CEILING, ROOT, SCALE, STOREY, xy
 
 CATALOG = json.loads((ROOT / "art/models.json").read_text(encoding="utf-8"))
+
+# Stop a jump onto furniture where a zombie cannot follow. Extend only
+# player collision above the existing solid, leaving line of fire and the
+# ground navigation footprint intact. Index 1 is the chair at each desk.
+NO_PERCH = {"glass_table": {0}, "lounger": {0, 1, 2}, "office": {1}, "workstation": {1}}
 
 # Attachment points on the models, in the same plan space as the pivot.
 # Cords reach the actual ceiling even when a fitting is reused upstairs.
@@ -126,10 +131,14 @@ def place(scene, prop, x=None, y=None, *, z=0, yaw=0, scale=1, collide=True):
             scene.add("alloy", t - 0.5, 0, h - 0.625, t + 0.5, q, h + 0.625)
 
     if collide:
-        for x0, y0, x1, y1, height in FOOTPRINTS.get(prop, ()):
+        for index, (x0, y0, x1, y1, height) in enumerate(FOOTPRINTS.get(prop, ())):
             p, q = rotate(x0, y0)
             u, v = rotate(x1, y1)
-            scene.add("clip", min(p, u), min(q, v), z, max(p, u), max(q, v), z + height * scale * SCALE)
+            top = z + height * scale * SCALE
+            scene.add("clip", min(p, u), min(q, v), z, max(p, u), max(q, v), top)
+            if index in NO_PERCH.get(prop, ()):
+                ceiling = CEILING[scene.group.split("/", 1)[0]]
+                scene.add("no_perch", min(p, u), min(q, v), top, max(p, u), max(q, v), ceiling)
 
 
 def group(scene, room, *props):
@@ -138,24 +147,36 @@ def group(scene, room, *props):
         place(scene, prop)
 
 
+def cabinet(scene, name):
+    """A single AI/player footprint under the persistent script model."""
+    owner, x, y, width, depth, height = CABINETS[name]
+    scene.group = f"{owner}/{name}"
+    a, b = depth / (2 * SCALE), width / (2 * SCALE)
+    scene.add("clip", x - a, y - b, 0, x + a, y + b, height)
+
+
 def unit_1a(scene):
     group(
         scene,
         "unit_1a/living",
-        "front_door",
         "sofa",
         "sleeper",
         "prints",
         "woolrug",
         "glass_table",
-        "pendant",
-        "office",
-        "lounger",
         "baskets",
-        "bonsai",
-        "media_plant",
     )
-    place(scene, "standing_lamp")
+    # A wide glass slider only helps the horde when the parked door,
+    # planter and patio seating are clear of the entire approach.
+    place(scene, "front_door", 131, 76)
+    place(scene, "bonsai", 217.5, 69, scale=0.55)
+    place(scene, "lounger", 240.35, 96, scale=0.9)
+    place(scene, "media_plant", 134.5, 123, scale=0.75)
+    # Keep the wall opening and the landing between the desk and sofa clear.
+    place(scene, "pendant", 243, 126)
+    place(scene, "office", y=287)
+    # The lamp and its wall hanging fit on the return by the coffee bar.
+    place(scene, "standing_lamp", 141.71, 289, scale=0.78)
     group(scene, "unit_1a/signal", "console")
     scene.add("clip", 127, 144, 42, 129.5, 212, 100)
     group(
@@ -173,14 +194,16 @@ def unit_1a(scene):
     )
     group(scene, "unit_1a/bath", "vanity", "wc", "bathtub", "basin")
     group(scene, "unit_1a/laundry", "laundry", "heater", "feeder")
-    group(scene, "unit_1a/patio", "terrace_set", "doormat")
-    place(scene, "planter", 145.5, 23.5)
+    scene.group = "unit_1a/patio"
+    place(scene, "terrace_set", 241.5, 23, scale=0.65)
+    place(scene, "planter", 134.25, 24, scale=0.5)
+    place(scene, "doormat", x=173)
     group(scene, "unit_1a/kitchen", "kitchen", "refrigerator", "runner", "coffee_bar")
     place(scene, "kitchen_print", y=346)
     # The low feeding stand sits against the end of the island. Keep the mat
     # just clear of the retracting partition's travel.
-    place(scene, "bowls", 212, 325)
-    place(scene, "island")
+    place(scene, "bowls", 236, 326, scale=0.8)
+    place(scene, "island", 246, 375, scale=0.78)
     scene.group = "kitchen/signal"
     scene.add("clip", 127, 398, 54, 137, 427, 68)
     group(scene, "unit_1a/garage", "workbench", "garage_cabinet")
@@ -188,6 +211,7 @@ def unit_1a(scene):
 
 
 def unit_2b(scene):
+    cabinet(scene, "jukebox")
     group(
         scene,
         "unit_2b/lounge",
@@ -202,20 +226,23 @@ def unit_2b(scene):
     place(scene, "sideboard")
     group(scene, "unit_2b/signal", "media")
     scene.add("clip", 126, 216, 42, 130, 263, 84)
-    group(scene, "unit_2b/kitchen", "galley", "fridge", "breakfast")
+    group(scene, "unit_2b/kitchen", "galley", "fridge")
+    place(scene, "breakfast", 71, 92)
     group(scene, "unit_2b/closet", "storage")
     group(scene, "unit_2b/bedroom", "linen", "fan_east")
-    place(scene, "double_bed", y=301)
-    # Keep the aisle past the dresser clear of the riser beside the bed.
+    place(scene, "double_bed", x=236, y=295, scale=0.90)
+    # Keep the aisle past the dresser clear of the window landing.
     place(scene, "reading_chair", x=151.25, scale=0.9)
     group(scene, "unit_2b/bath", "toilet", "sink", "shower", "utility")
 
 
 def unit_1b(scene):
     group(scene, "unit_1b/kitchen", "galley", "fridge")
-    place(scene, "breakfast", 76, 85, scale=0.9)
+    # Leave space for the third lane to continue inside the entrance,
+    # with a separate walkable aisle between this table and the galley.
+    place(scene, "breakfast", 76, 75, scale=0.8)
     scene.group = "unit_1b/living"
-    place(scene, "sofa", 23, 198, yaw=180, scale=0.87)
+    place(scene, "sofa", 23, 202, yaw=180, scale=0.87)
     place(scene, "prints", 0.44, 198, yaw=180, scale=0.88)
     place(scene, "glass_table", 73, 198, yaw=180, scale=0.8)
     place(scene, "woolrug", 59, 198, yaw=90, scale=0.72)
@@ -240,6 +267,7 @@ def unit_1b(scene):
 
 
 def unit_2a(scene):
+    cabinet(scene, "wunderfizz")
     scene.group = "unit_2a/lounge"
     # Leave a running lane behind the sectional to the bathroom and booth.
     place(scene, "sectional", 168, 161, scale=0.87)
@@ -274,8 +302,8 @@ def garden(scene):
     scene.group = "court/entrances"
     # Seat each backplate on the siding. The patio has a narrow return
     # between the trim of the entrance and the inside corner.
-    place(scene, "sconce", 133.5, 48, z=19.5, scale=0.82)
-    for x, y, z, yaw in ((220, -10.8, STOREY, 0), (441.2, -15, 0, 90), (441.2, -15, STOREY, 90)):
+    place(scene, "sconce", 129.5, 48, z=19.5, scale=0.82)
+    for x, y, z, yaw in ((242, -10.8, STOREY, 0), (441.2, -11, 0, 90), (441.2, -11, STOREY, 90)):
         place(scene, "sconce", x, y, z=z, yaw=yaw)
     for x in (497, 580):
         place(scene, "sconce", x, 342.2)

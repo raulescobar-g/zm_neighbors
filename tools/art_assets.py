@@ -1,8 +1,8 @@
 """Translate Neighbors' editable art into local Radiant/APE inputs.
 
-This standard-library writer supports the rigid OBJ furniture and the
-weighted Labrador. It runs offline. The Mod Tools still need to build
-the asset database, cook the materials and compile the actual map.
+This standard-library writer converts rigid furniture and a skinned Labrador offline.
+The Mod Tools still need to build the asset database, cook the materials
+and compile the actual map.
 """
 
 from __future__ import annotations
@@ -14,20 +14,26 @@ import zlib
 from pathlib import Path
 
 if __package__:
-    from . import iwmap, malik, roll_props, stage_map, stage_markers
+    from . import cabinet_props, hazard_props, iwmap, malik, mixed_props, roll_props, stage_map, stage_markers
 else:
+    import cabinet_props
+    import hazard_props
     import iwmap
     import malik
+    import mixed_props
     import roll_props
     import stage_map
     import stage_markers
+
+RUNTIME = (mixed_props, roll_props, hazard_props, cabinet_props)
+RIGID_PROPS = tuple(name for group in RUNTIME for name in group.MODELS)
+RUNTIME_MODELS = (malik.MODEL, *RIGID_PROPS)
 
 GDT = "source_data/zm_neighbors_props.gdt"
 MODELS = "model_export/zm_neighbors"
 TEXTURES = "texture_assets/zm_neighbors"
 NAME = re.compile(r"nb_[a-z0-9_]{1,50}")
 STOCK = {"glass_clear_model"}
-RUNTIME_MODELS = (malik.MODEL, *roll_props.MODELS)
 # Material gloss bounds in APE's 0 to 17 range. Surface type controls impacts,
 # whereas these values control highlights. In particular, giving every
 # surface the default custom range made fabric and leaves shine like plastic.
@@ -364,13 +370,13 @@ def _model_entry(name, slots, *, animated=False):
         scale=1,
         filename=f"zm_neighbors\\{name}.XMODEL_BIN",
         materials="".join(f"{slot}\r\n" for slot in slots),
-        # Furniture uses clip_full brushes. The dog has its own actor hitbox.
+        # Furniture uses clip_full brushes. The dog uses its actor hitbox.
         BulletCollisionLOD="None",
         ShadowLOD="Auto",
         dropLOD="Auto",
         lodPresets="custom",
         highLodDist=0,
-        noCastShadow=0,
+        noCastShadow=int(name in {"nb_m_rain", "nb_m_water", "nb_m_sand", "nb_flakes"}),
     )
 
 
@@ -491,7 +497,10 @@ def convert(project: Path, art):
     })
     if malik.MODEL in models or lab_images.keys() & (images.keys() | materials.keys()):
         raise ValueError("Labrador names are reserved for the animated actor")
-    for name, blob in malik.textures().items():
+    textures = malik.textures()
+    if textures.keys() != lab_images.keys():
+        raise ValueError("Labrador texture names differ from the material bindings")
+    for name, blob in textures.items():
         _check_tiff(name, blob)
         files[f"{TEXTURES}/{name}.tif"] = blob
     definitions.extend(
@@ -500,21 +509,29 @@ def convert(project: Path, art):
     definitions.extend(lab_materials)
     definitions.append(_model_entry(malik.MODEL, (malik.COAT, malik.TRIM), animated=True))
     files[f"{MODELS}/{malik.MODEL}.XMODEL_BIN"] = labrador_model()
-    for name, obj, image, spec in roll_props.assets():
-        paint = name + "_paint"
-        if name in models or paint in images or paint in materials:
-            raise ValueError(f"Reserved roulette asset name: {name}")
-        _check_tiff(paint, image)
-        binary, slots, _ = xmodel(obj, name, {paint})
-        files[f"{MODELS}/{name}.XMODEL_BIN"] = binary
-        files[f"{TEXTURES}/{paint}.tif"] = image
-        _, surfaces = _surfaces({paint: {**spec, "color": paint}})
-        definitions.extend([_image(paint, False), *surfaces, _model_entry(name, slots)])
+    models.add(malik.MODEL)
+    dynamic = []
+    for group in RUNTIME:
+        for name, obj, image, spec in group.assets():
+            paint = name + "_paint"
+            if name in models or paint in images or paint in materials:
+                raise ValueError(f"Reserved asset name: {name}")
+            models.add(name)
+            dynamic.append(name)
+            alpha = spec.get("sheer", False)
+            _check_tiff(paint, image, alpha=alpha)
+            binary, slots, _ = xmodel(obj, name, {paint})
+            files[f"{MODELS}/{name}.XMODEL_BIN"] = binary
+            files[f"{TEXTURES}/{paint}.tif"] = image
+            _, surfaces = _surfaces({paint: {**spec, "color": paint}})
+            definitions.extend([_image(paint, False, alpha=alpha), *surfaces, _model_entry(name, slots)])
+    if tuple(dynamic) != RIGID_PROPS:
+        raise ValueError("Runtime model set differs from the precache list")
     files[GDT] = "\n".join(["{", *definitions, "}", ""]).replace("\n", "\r\n").encode("ascii")
     print(
         f"Art OK: {len(catalog)} props, {len(placed)} rigid models, {total:,} source triangles, "
-        f"one animated Lab, {len(roll_props.MODELS)} roll props, "
-        f"{len(materials) + len(lab_materials) + len(roll_props.MODELS)} materials, "
-        f"{len(images) + len(lab_images) + len(roll_props.MODELS)} images."
+        f"one animated Lab, {len(dynamic)} rigid runtime props, "
+        f"{len(materials) + len(lab_materials) + len(dynamic)} materials, "
+        f"{len(images) + len(lab_images) + len(dynamic)} images."
     )
     return files

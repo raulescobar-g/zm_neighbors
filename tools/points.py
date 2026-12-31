@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 if __package__:
+    from . import entries, level
     from .level import DX, DY, ENTRY_HEAD, HEAD, STOREY, bounds, xy
 else:
+    import entries
+    import level
     from level import DX, DY, ENTRY_HEAD, HEAD, STOREY, bounds, xy
 
 
@@ -20,7 +23,7 @@ def zone(name, areas, spawns, offset=(0, 0, 0)):
             list(bounds(dx + a, dy + b, dz + bottom, dx + c, dy + d, dz + top))
             for a, b, bottom, c, d, top in areas
         ],
-        "spawns": [
+        "dog_spawns": [
             place(x + dx, y + dy, yaw, 4 + dz + (extra[0] if extra else 0)) for x, y, yaw, *extra in spawns
         ],
     }
@@ -37,17 +40,18 @@ def gate(a, b, cost, x, y, u, v, z=0, height=HEAD):
     }
 
 
-def device(label, x, y, height, rect, z=0):
-    a, b, c, d = rect
-    return {"label": label, "origin": [*xy(x, y), z + height], "trigger": list(bounds(a, b, z, c, d, z + 86))}
-
-
 def gameplay():
     home, kitchen, garage = "start_zone", "zone_kitchen", "zone_garage"
     garden, unit_1b, unit_2a, unit_2b = "zone_garden", "zone_unit_1b", "zone_unit_2a", "zone_unit_2b"
     up = STOREY
+    patio_left, patio_right = level.FRONT_1A
+    studio_left, studio_right = level.FRONT_2A
+    entry_1b, end_1b = level.FRONT_1B
+    entry_2b, end_2b = level.FRONT_2B
+    north, south = level.GARAGE_ENTRY
     return {
-        "version": 3,
+        "version": 6,
+        "windows": [entry.marker(xy, STOREY) for entry in entries.WINDOWS],
         # Keep a full player width away from the reading light's fronds.
         "starts": [place(x, y, 90, 4) for x in (170, 198) for y in (280, 309)],
         "zones": [
@@ -75,18 +79,19 @@ def gameplay():
                     (270.5, 0, -16, 449, 185, 396),
                 ],
                 [
-                    (210, -118, 270),
+                    (155, -133, 270),
                     (246, -44, 180),
                     (420, 136, 180),
                     (304, 154, 90),
                     (149, -52, 0, up),
-                    (387, -133, 270, up),
+                    (414, -133, 270, up),
                 ],
             ),
             zone(
                 unit_1b,
                 [(-3, 0, -16, 275.5, 358, 176), (141.5, 358, -16, 275.5, 371.25, 176)],
-                [(47, 46, 270), (173, 115, 180), (157, 218, 90), (25, 274, 0)],
+                # Keep the kitchen dog spawn clear of the relocated breakfast stools.
+                [(31, 46, 270), (173, 115, 180), (157, 218, 90), (25, 274, 0)],
                 (DX, DY, 0),
             ),
             zone(
@@ -109,28 +114,23 @@ def gameplay():
         ],
         "doors": [
             gate(home, kitchen, 750, 154, 335, 269.75, 337.5),
-            gate(kitchen, garage, 1000, 269.75, 417, 275.75, 457),
-            gate(home, garden, 1000, 139, 52, 181, 58, height=ENTRY_HEAD),
-            gate(garden, unit_1b, 750, 446, -70, 452, -30),
-            gate(garden, unit_2a, 1000, 162, -6, 206, 0, up),
-            gate(garden, unit_2b, 1250, 446, -70, 452, -30, up),
-            gate(unit_2b, garage, 0, 510, 347, 570, 353),
+            gate(kitchen, garage, 1000, 269.75, north, 275.75, south),
+            gate(home, garden, 1000, patio_left, 52, patio_right, 58, height=ENTRY_HEAD),
+            gate(garden, unit_1b, 750, DX - 6, DY + entry_1b, DX, DY + end_1b),
+            gate(garden, unit_2a, 1000, studio_left, -6, studio_right, 0, up),
+            gate(garden, unit_2b, 1250, DX - 6, DY + entry_2b, DX, DY + end_2b, up),
+            gate(unit_2b, garage, 1250, 510, 347, 570, 353),
         ],
         "perks": {
             "quick_revive": place(22, 155, 0),
-            "juggernog": place(165, -144, 270),
+            "juggernog": place(141, -61, 0),
             "speed_cola": place(DX + 250, DY + 303, 180),
             "double_tap": place(DX + 253, DY + 224, 180, up),
         },
-        "wallbuys": [place(121, 224, 180, 52), place(445, 62, 180, 52)],
+        "wallbuys": [place(121, 292, 180, 52), place(445, 62, 180, 52)],
+        "wunderfizz": place(*level.CABINETS["wunderfizz"][1:3], 0, up),
+        "jukebox": place(DX + level.CABINETS["jukebox"][1], DY + level.CABINETS["jukebox"][2], 0, up),
         "power": place(356, 359, 270),
         "pap": place(561, 445, 180),
         "box": place(DX + 225, DY + 17, 270, up),
-        "quest": [
-            device("Range timer", 133, 412, 62, (152, 396, 186, 431)),
-            device("1A TV", 129, 178, 69, (148, 159, 180, 197)),
-            device("1B radio", DX + 78, DY + 338, 55, (DX + 56, DY + 294, DX + 100, DY + 326)),
-            device("2A amplifier", 178, 327, 45, (156, 280, 201, 317), up),
-            device("2B TV", DX + 127, DY + 238, 63, (DX + 90, DY + 220, DX + 117, DY + 256), up),
-        ],
     }

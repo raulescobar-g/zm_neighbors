@@ -13,7 +13,7 @@ If the map is missing, check that the subscription is on the Steam account curre
 
 ## Build from source
 
-**Native status** — The base Mod Tools on Windows indexed 342 assets, generated the ground navmesh, exported high-quality lighting and linked the English map. The installed map loaded into 1A with the revised furniture and daylight. The opening wheel landed on Double Points and the stock 2× bonus activated. After the trim repairs, a second full build completed and all 11 installed files matched the fresh package and menu descriptor. See the [playtest checklist](#5-playtest-checklist) for the remaining coverage.
+This source build uses the stock Zombies round controller. Installing it locally is independent of the Workshop copy. If you previously staged a build, [restore the template](#restore-or-update) before staging this one.
 
 ## 1. Make the local template
 
@@ -38,6 +38,8 @@ usermaps/zm_neighbors/
 The installed template supplies the stock scripts, weapon table, round logic, client setup, asset lists and gameplay prefabs. The repository contains references to stock resources and original source. Do not copy game files into the checkout.
 
 ## 2. Check and stage
+
+For a private build with audio, [prepare the optional jukebox library](#jukebox) before staging. A clean checkout needs no music files.
 
 Set `$BO3` to the tools directory containing `map_source` and `rex\templates`. Set `$Game` to the folder with the game executable. Adjust this example to the paths you found in Steam.
 
@@ -66,13 +68,17 @@ py -3 tools/stage.py --bo3 "$BO3"
 
 `stage.py --check` reads the project alone. It checks gameplay bindings and converts the [editable source art](ART.md) to Mod Tools inputs in memory. No extra Python packages are required.
 
-This command performs a **read-only dry run** against the installation. It also checks the template structure, script hooks, zone entries and local prefab references, including the power switch and Mystery Box pair. Review the resolved paths. The stager replaces only the local map, server GSC and zone file. It also needs about 160 MiB for 259 new art files under the root. Leave extra space for the Mod Tools caches and build products.
+The **read-only dry run** with `--bo3` checks the template structure, script hooks, zone entries and local prefab references, including the power switch and Mystery Box pair. Review the resolved paths. The stager manages the local map, server GSC, client CSC, zone declarations and sound configuration. It also checks the common weapon references and prepares the map’s art, weapon and optional audio files. Leave extra space for the Mod Tools caches and build products.
 
 | Destination | Contents |
 | --- | --- |
-| `model_export/zm_neighbors/` | 147 rigid furnishing and landscaping models, six roll props and one animated Lab in `.XMODEL_BIN` format |
-| `texture_assets/zm_neighbors/` | 104 color and normal maps in TIFF format |
-| `source_data/zm_neighbors_props.gdt` | One asset table for the models, materials and images |
+| `model_export/zm_neighbors/` | 147 rigid scenery models and the models used by the game scripts in `.XMODEL_BIN` format |
+| `texture_assets/zm_neighbors/` | 95 source images plus procedurally generated textures in TIFF format |
+| `source_data/zm_neighbors_props.gdt` | Models, materials and images, including the animated Labrador |
+| `source_data/zm_neighbors_weapons.gdt` | Four new weapons, four upgrades and four original HUD images |
+| `usermaps/zm_neighbors/gamedata/weapons/zm/zm_neighbors_weapons.csv` | Additional [Mystery Box registrations](WEAPONS.md) |
+| `sound_assets/zm_neighbors/` | Optional audio from the [local jukebox library](#jukebox) |
+| `share/raw/sound/aliases/nb_neighbors_jukebox.csv` | Generated only with local tracks, using the installed tools’ column order |
 
 A pre-existing file at a new destination stops staging. Keep other projects’ assets separate and check for conflicting `nb_*` asset names in APE. If the dry run succeeds and the paths are correct, apply the same plan.
 
@@ -80,14 +86,17 @@ A pre-existing file at a new destination stops staging. Keep other projects’ a
 py -3 tools/stage.py --bo3 "$BO3" --apply
 ```
 
-Before installing, the stager saves all three originals and a SHA-256 manifest under `$BO3\.zm_neighbors-backup\`. The manifest also records the files created for the art. The stager installs the assets before the map, verifies each change and attempts to roll back completed changes on failure. Repeating the same install leaves matching files alone and can repair missing managed files.
+Before installing, the stager saves the original map, GSC, CSC, zone file and sound configuration with a SHA-256 manifest under `$BO3\.zm_neighbors-backup\`. The version 4 manifest also records the generated art, weapon and optional audio files. The stager installs the assets before the map, verifies each change and attempts to roll back completed changes on failure. Repeating the same install leaves matching files alone and can repair missing managed files.
 
 **What changes**
 
 - The art map replaces the test room. Its daylight sky, color lookup, sun volume, lights and probes take precedence. Missing world and sun settings and supplemental atmospheric entities come from the local template. The stager removes the demo’s geometry, models, gameplay prefabs, spawners and triggers, then generates the new gameplay layer. The original art map alone cannot run Zombies.
-- The GSC preserves stock imports, `zm_usermap` startup, weapon handling and round management. The stager adds the seven [zone connections](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-zones.html), a [server-side roll](../gameplay/roulette.gsc) at each round start and an optional [balcony shortcut](../gameplay/circuit.gsc). The client CSC stays untouched.
-- The 31 ground risers use `find_flesh` and the template’s zombie factory settings. See [UGX’s spawner guide](https://wiki.ugx-mods.com/Modding/Black-Ops-3-Modtools/Mapping/Adding-Zombie-Spawners-Risers-and-Window-Barriers). Six purchases use [stock door handling](https://bo3explorer.zeroy.com/__zm__blockers_8gsc_source.html).
-- The [Malik script](../gameplay/malik.gsc) schedules the [stock dog controller](https://bo3explorer.zeroy.com/__zm__ai__dogs_8gsc.html) for every sixth round. One [dog factory](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-dog-rounds.html) serves 31 dog locations across the seven zones. The zone file includes seven runtime models and their textures for the Lab, ball, cone, two chips, warning ring and crown.
+- The stager adds the seven [zone connections](https://wiki.modme.co/wiki/black_ops_3/basics/Setting-up-zones.html) to the GSC’s zone callback. The template supplies the stock `zm_usermap` startup, weapon handling and round management. The server registers Malik’s actor callback before startup and starts the [endless draw](ROLLS.md) alongside the stock zone manager.
+- The GSC and CSC each load one [additional weapon table](WEAPONS.md) after the original table. The zone links that table, four HUD images and all eight weapon assets. The shared game data stays unchanged. Keep the runtime model precaches and matching zone entries together.
+- The jukebox and Wunderfizz share the existing look-and-hold interaction system. The two cabinets have their own models and collision brushes. With audio present, the stager adds one table to the level’s sound configuration and leaves the shared CSV intact. A silent build keeps the original sound configuration.
+- The nine stock wood receivers each pair with two outdoor `spawn_location` points via a unique `script_string`. No regular zombie starts on an apartment floor. One dog factory and 31 separate `dog_location` points support the stock pack routine. See [UGX’s spawner guide](https://wiki.ugx-mods.com/Modding/Black-Ops-3-Modtools/Mapping/Adding-Zombie-Spawners-Risers-and-Window-Barriers). All seven doors use [stock door handling](https://bo3explorer.zeroy.com/__zm__blockers_8gsc_source.html).
+
+The map references the installed `zm_core/barricade_reciever_wood.map` (spelling as shipped). Check for an `exterior_goal` and a board barrier. The receiver should face into the room, with a 35-unit sill and clear landing on each side. The launcher supplies the stock board models, animations and dog actor. No stock prefab or game script is included here.
 
 ## 3. Inspect the assets and level
 
@@ -95,13 +104,13 @@ Reopen the Mod Tools Launcher and let the asset database update. Check the Launc
 
 If the GDT is missing, check that the Launcher and the stager use the same installation and that the file is directly under `source_data`. If an asset fails conversion, check its source path, material slots, image semantics and the first APE error. Keep changes in the project’s [catalogs and converter](ART.md) for repeat builds. Saving the installed GDT in APE may rewrite it and will cause the restore check to flag a local edit.
 
-Open the staged map from the Launcher. The generated file should have a single worldspawn, a sky shell, sun, Umbra and FPS volumes, four initial players and four respawn structs, seven zone groups, two full stair flights, twelve `zombie_door` triggers paired across six doors and one `nb_return` brushmodel. Use the entity list to inspect objects by targeting name.
+Open the staged map from the Launcher. The generated file should have a single worldspawn, a sky shell, sun, Umbra and FPS volumes, four initial players and four respawn structs, seven zone groups, two full stair flights, fourteen `zombie_door` triggers paired across seven doors, including the `nb_return` garage shutter. Use the entity list to inspect objects by targeting name.
 
-- Check the two stacked apartments on each wing. Ground floors are at Z 0 and upper floors at Z 192. Each flight has 20 treads with a 9-unit run and a rise of 9 or 10 units. Check the underside of the common landing and the fire escape landing at the garage.
-- Confirm `skybox_default_day`, `default_day`, `luts_t7_default` and `t7_glass_plain_translucent` resolve. Check for daylight through the windows, visible grain on the pale planks and walnut, normal map orientation, reflections and exposure in all rooms. Verify that the Umbra volume covers the reachable space.
+- Check the two stacked apartments on each wing. Ground floors are at Z 0 and upper floors at Z 192. Each flight has 24 rises of 8 units. Show the collision brushes and check that the continuous slope meets the landing without a ledge. Check the underside of the common landing and the fire escape landing at the garage.
+- Confirm `skybox_default_day`, `default_day`, `luts_t7_default` and `t7_glass_plain_translucent` resolve. Walk through 2B’s sideboard turn by the robot vacuum in both directions and check for sudden lighting changes. Check for daylight through the windows, visible grain on the pale planks and walnut, normal map orientation, reflections and exposure in all rooms. Verify that the Umbra volume covers the reachable space.
 - Inspect the 283 model placements with clip brushes visible. Check the scale and pivots of the car, chair, foliage and other resized props. Walk around the sofa, the kitchen island, the plant tables and the car. Check for invisible obstacles and shadow seams between model parts.
 - Check the Sheiva and Kuda outlines, all four perk machine fronts, power switch, Pack-a-Punch and Mystery Box. Their actual local origins, trigger sizes, facing and collision are installation-dependent. Each should be visible and usable from clear floor. See [local alignment overrides](#local-alignment-overrides) below.
-- Search for `nb_device_1` through `nb_device_5`. Each trigger should be in front of its electronic prop. Verify there is only one starting chest with a matching animated barrier, as required by the [stock box logic](https://bo3explorer.zeroy.com/__zm__magicbox_8gsc_source.html).
+- Verify there is only one starting chest with a matching animated barrier, as required by the [stock box logic](https://bo3explorer.zeroy.com/__zm__magicbox_8gsc_source.html).
 - If you save edits in Radiant, the stager will detect the changes. Keep your edits separately before resetting the template.
 
 ## 4. Compile and launch
@@ -116,6 +125,14 @@ py -3 tools/build_windows.py --bo3 "$BO3" --game "$Game" --apply
 ```
 
 The default is high lighting quality and English. For faster iteration use `--quick`. Use `--language` for another installed game language and repeat any `--prefabs` override used with the stager. If Radiant asks to save the generated map after exporting, choose **No**. Keep the window open until the linker finishes. Logs go in `build/native` in the source checkout. The helper checks the staged inputs, return codes, log errors, fresh map, navmesh, lighting and fastfile outputs, then compares the local package files by SHA-256. See the manual workflow below if a different tools version produces other filenames.
+
+After compilation the helper reads the generated ground mesh before starting lighting. It checks that the four starts, 31 dog locations, both upstairs cabinets’ customer positions and all nine interior dismounts share the main navigation surface. It verifies that the two exterior approaches at each window reach their assigned goal without a walkable bypass, then tests the courtyard and fire escape independently in both directions. This matters because a path through the garage can hide a break in the courtyard stairs while the shutter is closed. It also reports interrupted [entrance centerlines](markers.md#checking-edits). Run the following against a fresh compile to treat those warnings as failures.
+
+```powershell
+py -3 tools/check_navmesh.py --require-lanes "$BO3\share\raw\maps\zm\zm_neighbors_navmesh.hkt"
+```
+
+The reader supports the static HKT 2014.2 layout produced by the Windows BO3 compiler. A different table layout needs separate inspection. The ground mesh omits moving doors and live enemies. Repeat the chase tests below with the game running.
 
 With separate Steam directories, the helper flushes each copied file to disk and verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
 
@@ -157,7 +174,7 @@ try {
 } finally { Pop-Location }
 ```
 
-Check the timestamps on the exported lighting, ground mesh and fastfiles. The first conversion can warn about small triangles in the detailed models. Check the actual surface and linker diagnostic before continuing. Confirm that `nb_malik` appears in the first mesh conversion or in the APE database on a cached build.
+Check the timestamps on the exported lighting, ground mesh and fastfiles. The first conversion can warn about small triangles in the detailed models. Check the actual surface and linker diagnostic before continuing.
 
 </details>
 
@@ -190,29 +207,27 @@ With Steam open, start a local match from PowerShell. If Steam asks about custom
 Start-Process -FilePath "$Game\BlackOps3.exe" -WorkingDirectory $Game -ArgumentList '+set fs_game zm_neighbors +devmap zm_neighbors'
 ```
 
-For a co-op test, first install the same build on each PC. Launch BO3 normally, open **Zombies → Private Game** and look for **Apartment Roulette** or **zm_neighbors** in map selection. Invite the other players after selecting the map. [Treyarch’s guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) describes the separate map list and Mods menu. The local build has no Workshop download. Only the direct solo launch has been verified.
+For a co-op test, first install the same build on each PC. Launch BO3 normally, open **Zombies → Private Game** and look for **Apartment Roulette** or **zm_neighbors** in map selection. Invite the other players after selecting the map. [Treyarch’s guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) describes the separate map list and Mods menu. The local build has no Workshop download.
 
 The playable copy is independent of the staged source when the folders are separate. For manual updates, move the previous local `zm_neighbors` folder to a safe location outside `usermaps` and repeat the copy. To remove that copy, close BO3 and move only that local map folder out of `usermaps`. The [template restore](#restore-or-update) operates in the tools root.
 
 Test first with developer logging enabled if available. Look for undefined functions, missing assets, invalid entities, light leaks, missing probes and navigation errors. The [console reference](https://icegrenade.co.uk/guides?s=console-commands) describes local developer mode. Keep generated fastfiles and other build output on the build machine.
 
-The solo build logged missing lookups for the map-specific media table, vision preset, network baseline and flying navigation volume. The map uses shared template media, local daylight and ground enemies. These messages did not stop the match from loading. Check any script exception, client field mismatch or missing `nb_*` asset separately.
+An earlier solo build logged missing lookups for the map-specific media table, vision preset, network baseline and flying navigation volume. The map uses shared template media, local daylight and ground enemies. These messages did not stop the match from loading. Check any script exception, client field mismatch or missing `nb_*` asset separately.
 
 ## 5. Playtest checklist
 
-The first live test of the 42-event wheel used normal solo rules. It confirmed the opening spin, the power-up and game over after the idle player was downed. The game log contained no script exceptions. Earlier tests of the round controller reached wave 16 with accelerated clears and confirmed Malik on 6 and 12. A separate test forced the six purchases, power and five circuit nodes. Scripted MR6 fire registered six Lab kills. Forced purchases skipped the debit. The release scripts contain no automatic wave clears or invulnerability.
-
-1. **Solo start.** Spawn in the lounge of 1A. Verify a useful opening roll, Quick Revive, the first wall buy, score changes, ammunition and round progression. Expect one roll on round 5, doubles on 10, 15 and 20 and a triple on 21.
+1. **Solo start.** Spawn in the lounge of 1A. Verify Quick Revive, the first wall buy, normal score changes, ammunition, power-ups and round progression.
 2. **Progression.** Try both first purchases in separate matches. Check insufficient points, the exact debit, simultaneous purchase attempts, panel motion and two-way traversal. Verify that glass blocks movement before purchase, the whole three-panel partition retracts together and ground-floor doors stay clear of the apartments above. The [door table](markers.md) lists the costs.
-3. **AI.** Check zombies rise and chase in each occupied zone. Test both sides of every door, the undercroft, narrow bathroom entries, around the car and both stairs. Watch for stuck or invisible final zombies. Inspect the native navmesh where an actor stalls. The offline walkability approximation cannot certify AI pathing.
-4. **Machines.** Check the second wall buy, garden Juggernog, Speed Cola in 1B, Double Tap and the closet Mystery Box in 2B, garage power and Pack-a-Punch. Confirm purchase/upgrade and re-buy behavior, validation of points and power, and a usable box throughout the match.
-5. **Optional shortcut.** Before power, verify resets and the fire escape are locked. After power, approach the wrong device and verify the clue. Reset the range timer, 1A TV, 1B radio, 2A amplifier and 2B TV in sequence. The garage shutter should open once for everyone. The route must work both ways for players and zombies.
-6. **Malik.** Watch the transition from round five into six, then from six to seven. Check for the black Labs, the shared roll, pathing in each unlocked area, a final Max Ammo and a return to regular zombies. Repeat on twelve. Verify that round thirty stacks the triple roll with the Lab wave.
-7. **Co-op.** Check four distinct spawns, revives, round respawns, teammates on different floors, a disconnect between resets and two players using the same device at once. Repeat without developer settings and confirm a new match resets all doors and devices.
-8. **Performance.** Profile the view across the gallery, through the windows and down the fire escape with a full wave. Check split models for pop-in, texture streaming, light and probe costs, and native visibility culling. Tune LODs and visibility against measured frame times.
-9. **Rolls.** Compare results to [the event list](ROLLS.md). Verify the team sees the same tier, title and tip. Check that two timed bonuses show independent clocks, that downed players are skipped and that nothing persists after round end except native effects and earned rewards or costs. Test a roll with an empty wallet and a nearly empty magazine.
-10. **Horde.** Check running speeds after risers emerge and a new zombie spawns mid-round. Check the crowned boss and health meter, stock hit detection under a cone, a headshot bonus and a normal attack. Verify Kingpin pays once and that dying in the last second of a wave cannot leak a bar or attachment.
-11. **Props.** Check balls and gold chips for shared awards, 15-second expiry and blocked collection through walls. Ordinary Malik rounds get one ball. Fetch increases that to three. Red chips should rise at players or kills. Check that the moving warning ring matches the flat-floor hit radius and that both floors and solid cover block the penalty. Test clustered Meltdown hits, Vortex movement on stairs and revives next to a hazard.
+3. **AI.** Lead groups of three or more zombies through the 1A and 1B entrances in each direction. Watch for queues on both sides and along the 1A bathroom-to-lounge route. Open the courtyard and keep the garage shutter shut. Draw a ground-floor zombie onto the upper landing, then lead an upstairs zombie downstairs. Repeat from inside each upstairs apartment. Try the fire escape separately with the courtyard doors shut. Check both sides of every door, the undercroft, narrow bathroom entries and the car. Watch for stalled or invisible final zombies.
+4. **Machines.** Check the second wall buy, garden Juggernog, Speed Cola in 1B, Double Tap and the closet Mystery Box in 2B, garage power and Pack-a-Punch. Confirm purchase/upgrade and re-buy behavior, validation of points and power, and a usable box throughout the match. Test the [four new weapon pairs](WEAPONS.md#validation-status) on the host and another client.
+5. **Fire escape.** In separate games, approach the shutter from the garage and from the 2B balcony before switching on power. Check the 1,250-point price, one debit and clear two-way movement for players and zombies after purchase.
+6. **Co-op.** Check four distinct spawns, revives, round respawns and teammates on different floors. Repeat without developer settings and confirm a new match resets every door.
+7. **Performance.** Profile the view across the gallery, through the windows and down the fire escape with a full wave. Check split models for pop-in, texture streaming, light and probe costs, and native visibility culling. Tune LODs and visibility against measured frame times.
+8. **Barricades and dogs.** Watch a zombie approach from outdoors, remove boards, vault and pursue. Repair at each window, including the upper landing and the two entrances to 1A. Check for Malik on rounds 6 and 12. Inspect the [Labrador animations](ART.md#malik), confirm the fire trail clears and verify the last dog drops Max Ammo and the following wave starts. Repeat while leaving the starting doors closed.
+9. **Draws and movement.** Check one, two and three simultaneous results. Test a powered and unpowered shop and a temporary effect over a round transition. Jump at the glass coffee table, lounger and desk chairs from the adjacent furniture. Check that teammates can revive beside them.
+10. **Wunderfizz.** Before power, check that you can review perks but cannot buy. Turn the power on and test two players holding Use at the same time. Each player should pay once, receive an unowned perk and see its description. Check insufficient funds, a power outage, Quick Revive’s solo limit, downs, revivals and respawn. Use the [field guide](PERKS.md) to check the combat effects.
+11. **Jukebox.** Check the [selector](#jukebox) with zero, one and several installed tracks. Verify that the playlist wraps in both directions and controls only the activating player’s sound. Test switching tracks, natural completion, stopping, late joining and ending a match.
 
 ## Local alignment overrides
 
@@ -239,9 +254,19 @@ py -3 tools/stage.py --bo3 "$BO3" --prefabs "$Overrides"
 py -3 tools/stage.py --bo3 "$BO3" --prefabs "$Overrides" --apply
 ```
 
+## Jukebox
+
+The arched cabinet is against the west wall of **2B’s kitchen** on the upper floor. Tap **Use** (default **E**) for the next title or aim while tapping for the previous one. Hold **Use** to play the selection. Hold again on the same track to stop it. A selection plays once for that player. Use BO3’s Music slider to set the volume.
+
+The [playlist index](../data/jukebox.json) holds 47 title and artist credits in order. The default build is silent. You can browse every credit and the selector says **Audio not installed**. The jukebox never connects to a streaming service. A private test with two silent PCM files confirmed that the linker populated the streamed sound bank. Playback volume and multiplayer isolation still need an in-game check with audio.
+
+For a private audio build, supply local recordings you have permission to use. From the project root, create `.local/jukebox/` and place the files you want under their two-digit slot numbers, such as `01.wav` or `47.wav`. Use 48 kHz stereo, 16-bit uncompressed PCM, up to 30 minutes per file. The folder is ignored by Git. With a partial library, the selector skips empty slots and follows the order of the index.
+
+Run `py -3 tools/stage.py --check` and verify the reported audio count before staging. If you change the files, restore the previous stage, stage again, then rebuild and link the sound banks. BO3 embeds the sound in the build, so adding files to a subscriber’s game directory after linking has no effect. Keep any private audio build off the Workshop. To build without recordings, move the numbered files out of the local library before staging and confirm the audio count is zero.
+
 ## Restore or update
 
-Close APE, Radiant, the Launcher and the game. Preview restoration, then restore the three original files and remove the unchanged art files recorded in the manifest.
+Close APE, Radiant, the Launcher and the game. Preview restoration, then restore the five original files and remove the unchanged generated files recorded in the manifest. Backups from versions 1–3 leave previously unmanaged files alone. The next stage saves the original CSC before modifying it.
 
 ```powershell
 py -3 tools/stage.py --bo3 "$BO3" --restore
@@ -249,7 +274,7 @@ py -3 tools/stage.py --bo3 "$BO3" --restore --apply
 ```
 
 - **Changing builds.** Restore first. Update the repository or the local alignment file, dry run again, then apply. Restoration works without the project art or stock prefabs. It leaves the backup, untracked files, empty directories and native build caches in place. Restart the Launcher to refresh the database.
-- **Local edits.** Staging and restoration stop if a managed file has been edited. Preserve the edits separately. For a changed generated asset such as an APE-saved GDT, move the edited file to safety outside the tools tree and retry the restore dry run. For a changed map, GSC or zone file, preserve it and copy the corresponding verified original from `.zm_neighbors-backup` to the location above before retrying. Keep the manifest intact.
+- **Local edits.** Staging and restoration stop if a managed file has been edited. Preserve the edits separately. For a changed generated asset such as an APE-saved GDT, move the edited file to safety outside the tools tree and retry the restore dry run. For a changed map, GSC, CSC, zone file or sound configuration, preserve it and copy the corresponding verified original from `.zm_neighbors-backup` to the location above before retrying. Keep the manifest intact.
 - **Interrupted run.** A stale `.zm_neighbors-stage.lock` directory may remain in the tools root. Once no stager is running, remove only that empty lock directory. Retry the restore dry run. Each live file can still be in its original or staged state.
 - **Unexpected template or checksum error.** Verify the root, name and templates. Preserve all copies before any manual recovery. Never use a damaged backup to overwrite edits. Generate a fresh stock template in a separate clean setup if necessary.
 
