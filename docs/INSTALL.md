@@ -11,6 +11,8 @@ Everyone needs Black Ops III with Zombies installed on Steam. Only map authors n
 
 If the map is missing, check that the subscription is on the Steam account currently playing and that the download has finished. If a friend has an older build, close BO3 and let Steam finish the update before starting another lobby.
 
+**Checking your version.** V3 uses the original unlisted item. In the Steam library that holds BO3, open `steamapps/workshop/content/311210/<item number>/workshop.json`. Use the number at the end of the host’s link. The description starts with `V3 playtest`. If the game still loads V2, check for a second `usermaps/zm_neighbors` in the BO3 game folder. With BO3 closed, move any older local copy outside `usermaps` and keep it as a backup. Leave Steam’s downloaded files in place.
+
 ## Build from source
 
 This source build uses the stock Zombies round controller. Installing it locally is independent of the Workshop copy. If you previously staged a build, [restore the template](#restore-or-update) before staging this one.

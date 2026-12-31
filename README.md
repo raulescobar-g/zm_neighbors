@@ -4,7 +4,7 @@
 
 **Playing with friends?** Open the Workshop link from the host and click **Subscribe**. Once the download finishes, launch BO3 and select **Zombies → Private Game → Change Map → Apartment Roulette**. Everyone in the party needs the same map. See the [player instructions](docs/INSTALL.md#play-a-workshop-copy).
 
-**V3 is in development.** The Workshop still has V2. A private V3 test build passed map compilation, preview lighting export, native navigation checks and linking. In-game and co-op playtests are pending. [Build a local copy](#build-the-map) to test these changes.
+**V3 is on the unlisted Workshop item.** Existing subscribers keep the same link. The Windows release passed compilation, high-quality lighting export, navigation checks and linking. All 11 files downloaded by Steam matched the upload. In-game and co-op playtests are pending.
 
 ## Find your way around
 
