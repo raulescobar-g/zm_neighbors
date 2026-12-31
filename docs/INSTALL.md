@@ -1,4 +1,17 @@
-# Build Apartment Roulette in Black Ops III Mod Tools
+# Play or build Apartment Roulette
+
+## Play a Workshop copy
+
+Everyone needs Black Ops III with Zombies installed on Steam. Only map authors need Mod Tools.
+
+1. Open the link from the host while signed into Steam. The map is unlisted. Anyone with the link can open it, so share it with the people you want to invite.
+2. Click **Subscribe**. Wait for Steam Downloads to finish. Restart BO3 if it was already open.
+3. For solo, choose **Zombies → Solo Game** and pick **Apartment Roulette**. For co-op, have one player open **Zombies → Private Game**, select the map and invite the others. Look for `zm_neighbors` if the game shows internal names.
+4. Let BO3 load the default mod when prompted. Custom maps appear in the Zombies map list. [Treyarch's player guide](https://steamcommunity.com/sharedfiles/filedetails/?id=768774420) explains how Workshop downloads and map selection work.
+
+If the map is missing, check that the subscription is on the Steam account currently playing and that the download has finished. If a friend has an older build, close BO3 and let Steam finish the update before starting another lobby.
+
+## Build from source
 
 **Native status** — The base Mod Tools on Windows indexed 342 assets, generated the ground navmesh, exported high-quality lighting and linked the English map. The installed map loaded into 1A with the revised furniture and daylight. The opening wheel landed on Double Points and the stock 2× bonus activated. After the trim repairs, a second full build completed and all 11 installed files matched the fresh package and menu descriptor. See the [playtest checklist](#5-playtest-checklist) for the remaining coverage.
 
@@ -104,7 +117,7 @@ py -3 tools/build_windows.py --bo3 "$BO3" --game "$Game" --apply
 
 The default is high lighting quality and English. For faster iteration use `--quick`. Use `--language` for another installed game language and repeat any `--prefabs` override used with the stager. If Radiant asks to save the generated map after exporting, choose **No**. Keep the window open until the linker finishes. Logs go in `build/native` in the source checkout. The helper checks the staged inputs, return codes, log errors, fresh map, navmesh, lighting and fastfile outputs, then compares the local package files by SHA-256. See the manual workflow below if a different tools version produces other filenames.
 
-With separate Steam directories, the helper verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
+With separate Steam directories, the helper flushes each copied file to disk and verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
 
 The linker sometimes exits with an error after reporting completed conversions with dropped vertices, or fails to finish its localized child process. In those cases the helper checks the inputs again and retries the link once. Review both logs. Installation still requires a successful exit, fresh output and package verification. For English, both the main and localized fastfiles must be freshly written. The English Windows build completed on the second link after a dropped-vertex warning. Automated tests also cover a failed retry and stale output from either fastfile. After a successful install, skip to [Start a match](#start-a-match).
 

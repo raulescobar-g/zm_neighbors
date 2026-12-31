@@ -125,7 +125,13 @@ def _install(zone, game, info, before):
             source = info if key == "usermap.info" else safe_path(zone, key.removeprefix("zone/"))
             output = prepared / key
             output.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, output)
+            # A read-back can hit the Windows file cache before a large XPAK
+            # reaches disk. Finish each write before verifying or swapping.
+            with source.open("rb") as src, output.open("xb") as dst:
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+            shutil.copystat(source, output)
         if _package(prepared, installed=True) != expected:
             raise ValueError("Copy verification failed. The playable map was left alone.")
         if _existing(game) != before:

@@ -2,7 +2,9 @@
 
 **Endless Black Ops III Zombies for one to four players.** Spawn in a furnished apartment and spin for a new event every round. One spin might turn the horde into half-health sprinters. Another might put a crown and a boss bar on a zombie. Survive long enough and up to three events can hit at once.
 
-**Build status** — The Windows Mod Tools compiled the map, generated ground navigation, baked the daylight and linked the English build. In a solo match the wheel landed on Double Points and activated the stock 2× bonus. The follow-up build with repaired furniture passed installation checks. Full survival balance and multiplayer still need playtesting. This repository contains editable source for `zm_neighbors`. Game assets and compiled files stay in the local installation.
+**Playing with friends?** Open the Workshop link from the host and click **Subscribe**. Once the download finishes, launch BO3 and select **Zombies → Private Game → Change Map → Apartment Roulette**. Everyone in the party needs the same map. See the [player instructions](docs/INSTALL.md#play-a-workshop-copy).
+
+**Build status** — The Windows Mod Tools compiled the map, generated ground navigation, baked the daylight and linked the English build. In a solo match the wheel landed on Double Points and activated the stock 2× bonus. The follow-up build with repaired furniture loaded into the starting apartment. Full survival balance and multiplayer still need playtesting. This repository contains editable source for `zm_neighbors`.
 
 ## How it plays
 

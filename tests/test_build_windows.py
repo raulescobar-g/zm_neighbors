@@ -107,6 +107,37 @@ class WindowsBuild(unittest.TestCase):
             native._install(self.zone, self.game, self.info, first)
         self.assertEqual((self.installed / "usermap.info").read_bytes(), b"hand edited")
 
+    def test_all_files_are_flushed_before_the_live_copy_changes(self):
+        link(self.installed / "zone", b"old")
+        before = native._existing(self.game)
+        link(self.zone, b"new")
+        target = self.zone / "zm_neighbors.xpak"
+        target.write_bytes(b"a" * (1024 * 1024 + 17))
+        sizes = []
+
+        def record(fd):
+            self.assertEqual(native._existing(self.game), before)
+            sizes.append(os.fstat(fd).st_size)
+
+        with patch.object(native.os, "fsync", record):
+            native._install(self.zone, self.game, self.info, before)
+        expected = [p.stat().st_size for p in self.zone.rglob("*") if p.is_file()]
+        self.assertCountEqual(sizes, expected + [self.info.stat().st_size])
+        self.assertEqual(native._package(self.installed / "zone"), native._package(self.zone))
+
+    def test_flush_error_leaves_the_game_and_backups_untouched(self):
+        link(self.installed / "zone", b"old")
+        before = native._existing(self.game)
+        link(self.zone, b"new")
+        with (
+            patch.object(native.os, "fsync", side_effect=OSError("disk unavailable")),
+            self.assertRaisesRegex(OSError, "disk unavailable"),
+        ):
+            native._install(self.zone, self.game, self.info, before)
+        self.assertEqual(native._existing(self.game), before)
+        self.assertFalse((self.game / native.PREVIOUS).exists())
+        self.assertFalse(list(self.game.glob(".neighbors-*")))
+
     def test_shared_folder_respects_custom_menu_file(self):
         write(self.root / "BlackOps3.exe", b"placeholder")
         menu = write(self.root / native.MAP_DIR / "usermap.info", b"custom")
