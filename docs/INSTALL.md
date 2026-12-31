@@ -1,6 +1,6 @@
 # Build Apartment Roulette in Black Ops III Mod Tools
 
-**Native status** — The base Mod Tools on Windows indexed 342 assets, generated the ground navmesh, exported high-quality lighting and linked the English map. The installed map loaded into 1A with the revised furniture and daylight. The opening wheel landed on Double Points and the stock 2× bonus activated. The trim repairs made after this run have passed offline checks and still need another native link. See the [playtest checklist](#5-playtest-checklist) for the remaining coverage.
+**Native status** — The base Mod Tools on Windows indexed 342 assets, generated the ground navmesh, exported high-quality lighting and linked the English map. The installed map loaded into 1A with the revised furniture and daylight. The opening wheel landed on Double Points and the stock 2× bonus activated. After the trim repairs, a second full build completed and all 11 installed files matched the fresh package and menu descriptor. See the [playtest checklist](#5-playtest-checklist) for the remaining coverage.
 
 ## 1. Make the local template
 
@@ -106,7 +106,7 @@ The default is high lighting quality and English. For faster iteration use `--qu
 
 With separate Steam directories, the helper verifies the new package before moving an existing recognized local copy to `$Game\.zm_neighbors-previous\<timestamp>\zm_neighbors`. Extra files, incomplete builds and changes during the build stop the swap. To revert, close BO3, move the current `zm_neighbors` folder out of `$Game\usermaps`, then move the retained folder back in. With a shared tools and game directory, the official tools write directly into the playable folder. Back up its `zone` subdirectory before a new build if you need to keep the previous output. Existing menu metadata there is preserved.
 
-The linker sometimes exits with an error after reporting completed conversions with dropped vertices, or fails to finish its localized child process. In those cases the helper checks the inputs again and retries the link once. Review both logs. Installation still requires a successful exit, fresh output and package verification. For English, both the main and localized fastfiles must be freshly written. The retry logic has automated tests with simulated products. After a successful install, skip to [Start a match](#start-a-match).
+The linker sometimes exits with an error after reporting completed conversions with dropped vertices, or fails to finish its localized child process. In those cases the helper checks the inputs again and retries the link once. Review both logs. Installation still requires a successful exit, fresh output and package verification. For English, both the main and localized fastfiles must be freshly written. The English Windows build completed on the second link after a dropped-vertex warning. Automated tests also cover a failed retry and stale output from either fastfile. After a successful install, skip to [Start a match](#start-a-match).
 
 ### Manual build
 

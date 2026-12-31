@@ -42,6 +42,8 @@ Large props use `clip_full` brushes for bullets, players and zombies. The rigid 
 
 The furniture and landscaping contain 986,506 unique triangles. Counting placed copies gives 2,008,289 before visibility culling, plus the Labs, roll props, structural brushes and stock gameplay assets. The models currently have one detail level. Use APE and a full Light build to check shading, gloss, glass, image orientation, shadows, seams and exposure. Check the native player and zombie hulls against the clips. Profile the gallery and courtyard on a Windows build before deciding which props need lower detail levels. Offline validation cannot measure those results.
 
+The Windows converter initially discarded 237 extremely thin triangles. After subdividing trim and adjusting nearly collinear vertices, the next full conversion discarded three triangles across the rug and sedan. The follow-up link completed with the cached conversions. Inspect the rug edge and car trim in a match when reviewing these models.
+
 ## Finish credits
 
 The named source textures below are [Poly Haven CC0 assets](https://polyhaven.com/license). The project uses resized, recolored or channel-adjusted versions. File stems below omit `nb_` and `.tif`.
