@@ -98,18 +98,21 @@ function nb_retire()
 
 function nb_slots()
 {
-    // Eight event displays can need a free position at once. Keep two spares.
+    // Keep the dog arrival points and the two window landings clear, even
+    // with all eight stations in 1A. The two positions beside Quick Revive
+    // stay in reserve so its approach remains open.
     spots = [];
     spots[0] = ( -148, -32, 0 );
-    spots[1] = ( -340, -12, 0 );
-    spots[2] = ( -120, -164, 0 );
-    spots[3] = ( -332, -88, 0 );
-    spots[4] = ( -212, -8, 0 );
-    spots[5] = ( -180, -136, 0 );
-    spots[6] = ( -388, -64, 0 );
-    spots[7] = ( -380, 32, 0 );
-    spots[8] = ( -332, 116, 0 );
-    spots[9] = ( -316, 36, 0 );
+    spots[1] = ( -380, 32, 0 );
+    // Use the laundry alcove. The lounge window needs a clear landing.
+    spots[2] = ( -440, -318, 0 );
+    spots[3] = ( -94, -309, 0 );
+    spots[4] = ( -177, 14, 0 );
+    spots[5] = ( -144, -216, 0 );
+    spots[6] = ( -363, 156, 0 );
+    spots[7] = ( -180, -214, 0 );
+    spots[8] = ( -408, -36, 0 );
+    spots[9] = ( -388, -64, 0 );
     for ( i = 0; i < spots.size; i++ )
     {
         slot = SpawnStruct();
@@ -120,7 +123,25 @@ function nb_slots()
     return spots;
 }
 
-function nb_station( key, title, position )
+// A cabinet faces local -Y. Turn the controls toward the open approach at
+// each pad rather than into the sofa, wall, or a neighboring cabinet.
+function nb_station_yaw()
+{
+    angles = [];
+    angles[0] = 270;
+    angles[1] = 90;
+    angles[2] = 90;
+    angles[3] = 270;
+    angles[4] = 270;
+    angles[5] = 180;
+    angles[6] = 60;
+    angles[7] = 180;
+    angles[8] = 90;
+    angles[9] = 135;
+    return angles[self.nb_slot];
+}
+
+function nb_station( key, title, position, model = "nb_terminal" )
 {
     if ( IsDefined( level.nb_machines[key] ) )
         return level.nb_machines[key];
@@ -128,6 +149,10 @@ function nb_station( key, title, position )
     {
         for ( i = 0; i < level.nb_bins.size; i++ )
         {
+            // Reserve the space behind the treadmill for the small seal.
+            // A tall cabinet there would obscure the controls.
+            if ( ( i == 7 ) != ( key == "B14" ) )
+                continue;
             if ( !level.nb_bins[i].busy )
             {
                 level.nb_bins[i].busy = true;
@@ -139,12 +164,20 @@ function nb_station( key, title, position )
     }
     if ( !IsDefined( position ) )
         position = ( -320, 80, 0 );
-    machine = nb_prop( position, "nb_terminal", true );
+    // Request the final mesh before publishing the prompt. A busy client
+    // can otherwise briefly display a generic terminal while streaming it.
+    machine = nb_prop( position, model, true );
     machine.nb_key = key;
     machine.nb_prompt = title;
     machine.nb_focus = position + ( 0, 0, 24 );
+    // Allow a snapshot for the world model to reach the client before
+    // presenting a floating Use prompt at the previously empty station.
+    machine.nb_ready_at = GetTime() + 100;
     if ( IsDefined( index ) )
+    {
         machine.nb_slot = index;
+        machine.angles = ( 0, machine nb_station_yaw(), 0 );
+    }
     level.nb_machines[key] = machine;
     return machine;
 }
@@ -178,17 +211,28 @@ function nb_people()
     }
 }
 
-function nb_facing()
+function nb_facing( previous )
 {
     eye = self GetEye();
     forward = AnglesToForward( self GetPlayerAngles() );
+    now = GetTime();
     best = 0.89;
     picked = undefined;
     foreach ( node in level.nb_machines )
     {
         if ( !IsDefined( node ) || !IsDefined( node.nb_focus ) || DistanceSquared( eye, node.nb_focus ) > 8100 )
             continue;
+        if ( IsDefined( node.nb_ready_at ) && now < node.nb_ready_at )
+            continue;
+        // The other players may still need the belt after this runner
+        // has finished. Retire only their own start prompt.
+        if ( node.nb_key == "M15" && IsDefined( self.nb_m_fitness ) && self.nb_m_fitness >= 5 )
+            continue;
         dot = VectorDot( VectorNormalize( node.nb_focus - eye ), forward );
+        // Retain the current prompt through small changes in aim. Distance
+        // and line of sight still have to pass on every frame of a hold.
+        if ( IsDefined( previous ) && previous == node )
+            dot += 0.025;
         if ( dot <= best )
             continue;
         trace = BulletTrace( eye, node.nb_focus, false, self );
@@ -210,13 +254,16 @@ function nb_inputs()
     hint.alignX = "center";
     hint.alignY = "middle";
     hint.x = 0;
-    hint.y = 74;
-    hint.fontScale = 1.08;
+    hint.y = 53;
+    hint.font = "default";
+    hint.fontScale = 1.2;
+    hint.sort = 6;
     hint.hideWhenInMenu = true;
     hint.foreground = true;
     hint.archived = false;
     hint.alpha = 0;
     last = "";
+    previous = undefined;
     target = undefined;
     since = 0;
     held = false;
@@ -232,7 +279,13 @@ function nb_inputs()
         action = pressed;
         node = undefined;
         if ( valid )
-            node = self nb_facing();
+            node = self nb_facing( previous );
+        // Show the mechanism while the machine is taking this player's
+        // order. Offering the same action again obscures the brew or spin.
+        if ( IsDefined( node ) && ( ( IsDefined( self.nb_m_busy ) && self.nb_m_busy == node.nb_key ) ||
+             ( node.nb_key == "M15" && IsDefined( self.nb_m_running ) ) ) )
+            node = undefined;
+        previous = node;
         use = self UseButtonPressed();
         if ( !use )
         {

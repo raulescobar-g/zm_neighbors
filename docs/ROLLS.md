@@ -14,7 +14,7 @@ One team shares a draw. Stay alive as long as you can. The map has one endless m
 
 Round 20 gives three results. Round 25 gives two. Round 35 gives three. The first 30 rounds give 41 results in total. The stock dog wave can also have a draw.
 
-The strip at the top of the screen cycles through the deck, then shows the name and instruction for each result. Blue signals a mixed result and red a hazard. Purple and gold mark rare and legendary results.
+The strip at the top of the screen previews possible names while a small roulette wheel spins. When the wheel stops, read the illustration, name and instruction for each result. Blue signals a mixed result and red a hazard. Purple and gold mark rare and legendary results. The wheel is cosmetic. The server picks the team’s results before the wheel starts.
 
 | Tickets per eligible roll | Ordinary | Rare | Legendary |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ The strip at the top of the screen cycles through the deck, then shows the name 
 
 At equal rarity, a hazard is 50% more likely than a mixed result. With the courtyard locked on round 2, the chance of a hazard is about 60% solo or 59% with teammates. It changes as events unlock and installations leave the pool. Red Moon multiplies hazard tickets by four for the next two rounds. Crystal Ball uses the same odds and reserves the first result’s category only.
 
-You cannot draw the same entry twice at once or on consecutive rounds. Permanent installations leave the pool once drawn. Friendly fire requires a teammate. The flood requires rain and the surge requires an open route to high ground. The dealer separates conflicting movement, evasion, weather, view, wallet and terrain effects within a draw.
+You cannot draw the same entry twice at once or on consecutive rounds. Permanent installations leave the pool once drawn. Friendly fire requires a teammate. Burst Pipe requires rain. Surge requires an open route to high ground. The dealer keeps the two floods apart, including during a multi-draw. It also separates conflicting movement, evasion, weather, view, wallet and terrain effects within a draw.
 
 ## Controls
 
@@ -40,20 +40,20 @@ Look directly at a display and hold **Use** (default **E**) for a third of a sec
 | ID | Roll | What to do |
 | --- | --- | --- |
 | B01 | Pogo | Face the direction you want to go and jump. Ground movement drops to 1% for this round. |
-| B02 | Empty Fridge | Watch your personal meters. Food drops by two every five seconds of active play, water every four. Use the food crate for 1,000 and the cooler for 500. An empty meter can down you. |
+| B02 | Empty Fridge | Refill at the apple crate (1,000 points) and blue water cooler (500) in 1A. Your food drops by two every five seconds of play and water by two every four. An empty meter can down you. |
 | B03 | Broke | Your balance stays at zero until the round ends. |
-| B04 | Broken Pane | Extra zombies favor the west window in 1A. The pressure continues on later normal waves. Keep watching the boards even after a repair. |
-| B05 | Cross Street | Get prone before the car stops. Stay down until the last shot. |
-| B06 | Watch Your Step | The mines flash before and after arming. Jump past each contact mine. PhD Flopper and PhD Slider protect you. Shooting is ineffective. |
+| B04 | Broken Pane | Glass falls just inside the west bathroom window in 1A. Extra zombies favor that window on later normal waves, even after repairs. |
+| B05 | Cross Street | Get prone before the yellow taxi stops in the courtyard. Stay down through all 12 shots, wherever you are on the map. |
+| B06 | Watch Your Step | Jump over the flashing mines. They arm after 1.75 seconds and stay dangerous between flashes. Shooting them has no effect. PhD Flopper and PhD Slider protect you. |
 | B07 | Lights Out | Vision drops out in short bursts for about one minute. Silver armor protects against it. |
-| B08 | Hair Trigger | Avoid hitting the yellow bomb in 1A with gunfire or a grenade. Detonation ends the match for everyone. |
-| B09 | Twister | Separate from teammates. A storm rated EF1 through EF5 pulls and throws players for 18 seconds. Airborne collisions can down you both. |
+| B08 | Hair Trigger | Keep gunfire and grenades away from the yellow warning canister with the red beacon in 1A. Detonation ends the match for everyone. |
+| B09 | Twister | You have three seconds to get clear of the forming funnel. The EF1–EF5 storm pulls and throws players for 18 seconds. Airborne collisions can down you both. |
 | B10 | Whiteout | Visibility drops for about 28 seconds. Watch the floor through the flurries. |
-| B11 | Thermostat | Keep the shared temperature between 8 and 32 °C. Outside that range movement slows. Each 250-point adjustment changes the temperature by ten degrees. Stand to heat or crouch to cool. |
-| B12 | Express | A three-second warning precedes the train. Leave the rails in 1A. The train keeps returning from alternating directions. |
-| B13 | Bad Plumbing | Stay away from the green shed. It moves every 25 seconds, grows more hazardous and draws extra zombies through nearby windows. |
-| B14 | Last Strike | Break the red seal in 1A within 16 seconds. If you miss it, everyone takes repeated damage until the seal breaks or the wave ends. |
-| B15 | Surge | Reach the upper gallery in 20 seconds. Stairs and upstairs rooms provide high ground. The sofa and table do not. |
+| B11 | Thermostat | Keep the needle between 8 and 32 °C or everyone slows down. At the blue cabinet in 1A, stand to heat or crouch to cool. Each 250-point adjustment changes the shared temperature by up to ten degrees. |
+| B12 | Express | When the bell rings, clear the rails in 1A. The red tram rises on a grated lift and departs three seconds after the bell. The next tram comes from the opposite end. |
+| B13 | Bad Plumbing | The green shed rises at a new spot every 25 seconds. You have two seconds to back away before it starts hurting you. Its reach and damage grow, and nearby windows draw extra zombies. |
+| B14 | Last Strike | Find the spinning red seal on the kitchen side of the 1A lounge. Hold **Use** within 16 seconds. If you miss it, everyone takes repeated damage until the seal breaks or the wave ends. |
+| B15 | Surge | Take the outdoor stairs to the upper gallery within 20 seconds. The second warning gives you five seconds to reach high ground. The sofa and table are too low. |
 
 ## Reference and adaptations
 

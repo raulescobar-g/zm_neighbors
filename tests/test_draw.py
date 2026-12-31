@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import unittest
 
-from tools import build, check_routes, points, rolls, stage
+from tools import build, check_routes, entries, points, rolls, stage, stage_markers
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "gameplay"
@@ -45,16 +45,60 @@ class Dealer(unittest.TestCase):
             self.assertEqual(tickets[1], 396 if players == 1 else 412)
             self.assertGreater(tickets[2], tickets[1])
 
+    def test_only_one_courtyard_water_surface_is_dealt(self):
+        # Burst Pipe lasts beyond the round. Surge can be selected before or
+        # after Burst Pipe in a multi-draw, before either script has started.
+        draw = (GAME / "draw.gsc").read_text("ascii")
+        allowed = draw.split("function nb_allowed(", 1)[1].split("\nfunction ", 1)[0]
+        for first, second in (("M08", "B15"), ("B15", "M08")):
+            self.assertIn(f'card.key == "{first}" && other.key == "{second}"', allowed)
+            self.assertRegex(allowed, rf'card.key == "{first}" && [^\n]+IsDefined\( level.nb_m_flood \)')
+
     def test_station_slots_have_room_with_both_first_doors_closed(self):
         script = (GAME / "interactions.gsc").read_text("ascii")
         slots = [tuple(map(int, row)) for row in re.findall(
             r"spots\[\d+\] = \( (-?\d+), (-?\d+), (\d+) \);", script)]
+        yaws = [int(v) for v in re.findall(r"angles\[\d+\] = (\d+);", script)]
         self.assertEqual(len(set(slots)), 10)
         self.assertGreaterEqual(min(math.dist(a, b) for a, b in combinations(slots, 2)), 34)
-        route = check_routes.Routes(build.build_level(), points.gameplay())
-        reachable = set(route.samples(route.reachable(0)))
-        for point in slots:
-            self.assertIn(point, reachable, point)
+        data = points.gameplay()
+        route = check_routes.Routes(build.build_level(), data)
+        floor = [p for p in route.samples(route.reachable(0)) if p[2] == 0 and not route.mask[p]]
+        landings = {}
+        for window in data["windows"]:
+            a = entries.local(window, -17.5, -60, .1)
+            b = entries.local(window, 17.5, -8, 91)
+            landings[window["id"]] = (*map(min, a, b), *map(max, a, b))
+        for (x, y, z), yaw in zip(slots, yaws, strict=True):
+            # The laundry alcove has room for the machine and its moving
+            # parts. The player stands in the aisle facing the controls.
+            hull = (x-17, y-17, z, x+17, y+17, z+60)
+            self.assertTrue(check_routes.supported(hull, route.boxes), hull)
+            for key, landing in landings.items():
+                self.assertFalse(stage_markers._touches(hull, landing), (key, x, y))
+            angle = math.radians(yaw)
+            approaches = 0
+            for u, v, h in floor:
+                distance = math.hypot(u-x, v-y)
+                if not 31 <= distance <= 73:
+                    continue
+                ahead = (u-x) * math.sin(angle) - (v-y) * math.cos(angle)
+                if ahead >= .85 * distance and not check_routes.intersects((u, v, h), hull):
+                    approaches += 1
+            self.assertGreaterEqual(approaches, 6, (x, y))
+
+    def test_prompt_waits_for_the_model_and_only_follows_a_visible_station(self):
+        script = (GAME / "interactions.gsc").read_text("ascii")
+        build_station = script.split("function nb_station(", 1)[1].split("\nfunction ", 1)[0]
+        self.assertLess(build_station.index("nb_prop( position, model, true )"),
+                        build_station.index("machine.nb_ready_at = GetTime() + 100;"))
+        focus = script.split("function nb_facing(", 1)[1].split("\nfunction ", 1)[0]
+        self.assertLess(focus.index("now < node.nb_ready_at"), focus.index("VectorDot("))
+        self.assertIn("previous == node", focus)
+        self.assertLess(focus.index("dot +="), focus.index("BulletTrace("))
+        self.assertLess(focus.index("BulletTrace("), focus.index("picked = node;"))
+        self.assertIn("self.nb_m_busy == node.nb_key", script)
+        self.assertIn("self.nb_m_busy = key;", (GAME / "mixed.gsc").read_text("ascii"))
 
 if __name__ == "__main__":
     unittest.main()

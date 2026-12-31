@@ -69,7 +69,7 @@ function nb_end_round()
     }
 }
 
-function nb_card( book, key, suit, id, tier, weight, once, group, title, tip )
+function nb_card( book, key, suit, id, tier, weight, once, group, title, artwork )
 {
     card = SpawnStruct();
     card.key = key;
@@ -80,7 +80,7 @@ function nb_card( book, key, suit, id, tier, weight, once, group, title, tip )
     card.once = once;
     card.group = group;
     card.title = title;
-    card.tip = tip;
+    card.artwork = artwork;
     book.cards[book.cards.size] = card;
 }
 
@@ -125,6 +125,11 @@ function nb_allowed( card, players, chosen, previous = undefined )
     foreach ( other in chosen )
     {
         if ( card.key == other.key || ( card.group != "" && card.group == other.group ) )
+            return false;
+        // Both flood events allocate a courtyard-wide water sheet. They are
+        // in different groups and neither has spawned while choosing a hand.
+        if ( ( card.key == "M08" && other.key == "B15" ) ||
+             ( card.key == "B15" && other.key == "M08" ) )
             return false;
         // A jumping restriction must never coincide with mandatory prone fire.
         if ( ( card.group == "evade" && other.group == "legs" ) ||
@@ -214,18 +219,6 @@ function nb_panel( x, y, size, layer )
     return item;
 }
 
-function nb_paint( icon, card )
-{
-    if ( card.weight == 1 )
-        icon.color = ( 1, 0.76, 0.22 );
-    else if ( card.weight == 3 )
-        icon.color = ( 0.79, 0.58, 1 );
-    else if ( card.tier == 1 )
-        icon.color = ( 0.52, 0.79, 1 );
-    else
-        icon.color = ( 1, 0.39, 0.3 );
-}
-
 function nb_reveal( draws, number )
 {
     level endon( "end_game" );
@@ -233,37 +226,54 @@ function nb_reveal( draws, number )
     if ( !draws.size )
         return;
     level thread nb_clear_panels();
+    frames = nb_spin_frames();
     names = [];
-    tips = [];
+    tiles = [];
+    offsets = [];
     for ( i = 0; i < draws.size; i++ )
     {
         x = ( i - ( draws.size - 1 ) * 0.5 ) * 195;
-        base = nb_panel( x, 36, 1, 1 );
-        base.color = ( 0.019, 0.035, 0.055 );
-        base.alpha = 0.87;
-        base SetShader( "white", 190, 37 );
-        names[i] = nb_panel( x, 29, 1.4, 3 );
-        tips[i] = nb_panel( x, 44, 0.99, 3 );
+        offsets[i] = RandomInt( level.nb_deck.size );
+        tiles[i] = nb_panel( x, 38, 1, 1 );
+        tiles[i] SetShader( frames[0], 188, 47 );
+        tiles[i].alpha = 0;
+        tiles[i] FadeOverTime( 0.12 );
+        tiles[i].alpha = 1;
+        names[i] = nb_panel( x - 41, 42, 1.6, 3 );
+        names[i].alignX = "left";
+        names[i].color = ( 0.88, 0.9, 0.94 );
     }
-    for ( pulse = 0; pulse < 9; pulse++ )
+    // The ball coasts to a stop. Keep labels anchored to a fixed left edge
+    // and slow the shuffle separately, without flashing the entire card.
+    step = 0;
+    next = 0;
+    for ( tick = 0; tick < frames.size; tick++ )
     {
         for ( i = 0; i < draws.size; i++ )
         {
-            peek = level.nb_deck[RandomInt( level.nb_deck.size )];
-            nb_paint( names[i], peek );
-            names[i] SetText( peek.title );
+            if ( tick )
+                tiles[i] SetShader( frames[tick], 188, 47 );
+            if ( tick == next )
+            {
+                peek = level.nb_deck[( offsets[i] + step * 7 ) % level.nb_deck.size];
+                names[i] SetText( peek.title );
+            }
         }
-        wait( 0.05 + 0.015 * pulse );
+        if ( tick == next )
+        {
+            next += 2 + Int( step / 3 );
+            step++;
+        }
+        wait 0.05;
     }
     for ( i = 0; i < draws.size; i++ )
     {
-        card = draws[i];
-        names[i] SetText( card.title );
-        nb_paint( names[i], card );
-        tips[i] SetText( card.tip );
-        rule = nb_panel( names[i].x, 17, 1, 2 );
-        rule SetShader( "white", 190, 2 );
-        nb_paint( rule, card );
+        // Reuse the backing element. A final card needs just one slot
+        // including its heading, instructions, picture and rarity color.
+        names[i] Destroy();
+        tiles[i].color = ( 1, 1, 1 );
+        tiles[i] SetShader( draws[i].artwork, 188, 47 );
+        tiles[i].alpha = 1;
         wait 0.14;
     }
     foreach ( card in draws )
@@ -273,7 +283,13 @@ function nb_reveal( draws, number )
         else
             level thread nb_hazard( card.key, number );
     }
-    wait 5.5;
+    wait 5.2;
+    foreach ( panel in tiles )
+    {
+        panel FadeOverTime( 0.3 );
+        panel.alpha = 0;
+    }
+    wait 0.3;
     nb_hide_panels();
 }
 
@@ -287,6 +303,9 @@ function nb_clear_panels()
 function nb_hide_panels()
 {
     foreach ( panel in level.nb_panels )
-        panel Destroy();
+    {
+        if ( IsDefined( panel ) )
+            panel Destroy();
+    }
     level.nb_panels = [];
 }

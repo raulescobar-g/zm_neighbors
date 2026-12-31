@@ -15,63 +15,63 @@ import re
 ROWS = """
 M01|Light Switch|Day and night trade places|sight
 M02|All Clear|Business as usual
-M03|Plumbing|The toilets now flush
-M04|Three Reels|Play the slots in the laundry
-M05|Feedback|Shoot the noisy speaker
-M06|Twenty One|Play cards in the bedroom
+M03|Plumbing|Flush a toilet in any apartment
+M04|Three Reels|Spin in the 1A laundry
+M05|Feedback|Shoot the speaker by the 1A TV
+M06|Twenty One|Play cards in the 1A bedroom
 M07|Crystal Ball|Buy a forecast in 1A
-M08|Burst Pipe|High water and lost power|weather
-M09|On the Roof|Rain is here|weather
-M10|Top Shelf|Watch the higher shelves
-M11|Remodel|New look for the lounge|terrain
-M12|Swap Meet|Trade the gun in your hands
+M08|Burst Pipe|Get upstairs / Power cuts out|weather
+M09|On the Roof|Rain in the courtyard|weather
+M10|Top Shelf|New shelves in all four homes
+M11|Remodel|New rugs cover the cracks|terrain
+M12|Swap Meet|Trade in the 1A bathroom
 M13|Last Call|Unsteady aim and movement|legs
-M14|Maintenance|Look out for the worker
-M15|Cardio|Train for permanent speed
-M16|High Noon|Find the target before it fires
+M14|Maintenance|Crouch past the robot in 1A
+M15|Cardio|Run on the treadmill in 1A
+M16|High Noon|Shoot the target on the signal
 M17|Crossfire|Your bullets hurt friends
-M18|Coin Toss|Your balance can swing|wallet
-M19|Wet Floors|Slide through the turn|legs
-M20|Silversmith|Make armor in the garage
-M21|Desert Heat|Mind the cacti|terrain
-M22|Two Dice|Roll on the patio
-M23|House Party|Balloons for everyone
+M18|Coin Toss|Win or lose 100 every 10s|wallet
+M19|Wet Floors|Crouch to stop sliding|legs
+M20|Silversmith|Forge armor with 4 ingots
+M21|Desert Heat|Keep away from the cacti|terrain
+M22|Two Dice|Roll on the 1A patio
+M23|House Party|Balloons in the apartments
 M24|Lucky Case|Pay for a mystery trade in 1A
 M25|Standing Room|The crowd blocks your view|sight
-M26|Overclock|Turbo shots have a cost
-M27|Collectors Club|Buy packs and fill the album
-M28|Turnstiles|Crouch past closed gates|gates
+M26|Overclock|Buy a speed boost in 1A
+M27|Collectors Club|Find the album in the 1A bath
+M28|Turnstiles|Crouch under closed gates|gates
 B01|Pogo|Jump to travel|legs
-B02|Empty Fridge|Eat and drink in 1A or go down
+B02|Empty Fridge|Refill food and water in 1A
 B03|Broke|Zero points this wave|wallet
-B04|Broken Pane|Extra enemies in the lounge
-B05|Cross Street|Go prone when the shots start|evade
-B06|Watch Your Step|Jump over flashing mines|terrain
+B04|Broken Pane|Watch the 1A bathroom window
+B05|Cross Street|Go prone before the taxi stops|evade
+B06|Watch Your Step|Jump over the mines|terrain
 B07|Lights Out|Vision cuts out in bursts|sight
-B08|Hair Trigger|Do not hit the bomb in 1A
-B09|Twister|Avoid player collisions|evade
+B08|Hair Trigger|Never shoot the bomb in 1A
+B09|Twister|Stay clear of teammates|evade
 B10|Whiteout|Snow cuts visibility|weather
-B11|Thermostat|Adjust the temperature in 1A
+B11|Thermostat|Keep 1A between 8 and 32 C
 B12|Express|Clear the rails on the bell
-B13|Bad Plumbing|Keep clear of the moving shed
-B14|Last Strike|Break the seal or lose health|boss
-B15|Surge|Reach the upper gallery|evade
+B13|Bad Plumbing|Back away from the green shed
+B14|Last Strike|Use the red seal in 1A in 16s|boss
+B15|Surge|Go upstairs within 20s|evade
 C01|Visitors|Dodge the green bolts|evade
-C02|Flashover|Move to the safe rings|evade
-C03|Road Work|Cross the striped barriers low|gates
-C04|Wrong Address|You will be moved at intervals|evade
+C02|Flashover|Enter a blue ring or leave 1A|evade
+C03|Road Work|Crouch under the striped bars|gates
+C04|Wrong Address|You will teleport into 1A|evade
 C05|Event Horizon|Fight the pull of the vortex|evade
-C06|Red Moon|The odds turn against you
-C07|Fault Line|Avoid glowing fissures|terrain
+C06|Red Moon|Worse odds for 2 rounds
+C07|Fault Line|Jump over glowing cracks|terrain
 C08|Decaf|Juggernog keeps wearing off
-C09|Closing In|Avoid the pursuing wall|evade
-C10|Night Patrol|Avoid the wandering warden|evade
-C11|Heavy Boots|Run speed reduced|legs
-C12|Rent Due|Pay the collector in 1A|wallet
+C09|Closing In|Turn a corner to lose the wall|evade
+C10|Night Patrol|Avoid the patrol in 1A|evade
+C11|Heavy Boots|Movement at 60 percent|legs
+C12|Rent Due|Pay rent in 1A from next round|wallet
 C13|Low Clouds|Avoid the creatures in the mist|weather
-C14|Toll Booth|Pay to cross or use the gap|gates
+C14|Toll Booth|Pay or crawl under the arm|gates
 X01|Grid Failure|Electronic shops are offline|sight
-X02|Boiler Room|Defeat the boiler guard|boss
+X02|Boiler Room|Dodge steam and kill the guard|boss
 """
 
 ONCE = frozenset("""
@@ -89,6 +89,10 @@ class Roll:
     title: str
     tip: str
     group: str = ""
+
+    @property
+    def artwork(self):
+        return "nb_roll_" + self.key.lower()
 
     @property
     def tier(self):
@@ -118,6 +122,6 @@ def script():
         once = "true" if row.key in ONCE else "false"
         lines.append(
             f'    nb_card( book, "{row.key}", "{row.key[0]}", {int(row.key[1:])}, {row.tier}, '
-            f'{row.weight}, {once}, "{row.group}", "{row.title}", "{row.tip}" );'
+            f'{row.weight}, {once}, "{row.group}", "{row.title}", "{row.artwork}" );'
         )
     return "\n".join([*lines, "    return book.cards;", "}"]) + "\n"

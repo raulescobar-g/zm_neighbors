@@ -75,7 +75,7 @@ The **read-only dry run** with `--bo3` checks the template structure, script hoo
 | Destination | Contents |
 | --- | --- |
 | `model_export/zm_neighbors/` | 147 rigid scenery models and the models used by the game scripts in `.XMODEL_BIN` format |
-| `texture_assets/zm_neighbors/` | 95 source images plus procedurally generated textures in TIFF format |
+| `texture_assets/zm_neighbors/` | Apartment finishes, event textures, illustrated draw cards, wheel frames and displays in TIFF format |
 | `source_data/zm_neighbors_props.gdt` | Models, materials and images, including the animated Labrador |
 | `source_data/zm_neighbors_weapons.gdt` | Four new weapons, four upgrades and four original HUD images |
 | `usermaps/zm_neighbors/gamedata/weapons/zm/zm_neighbors_weapons.csv` | Additional [Mystery Box registrations](WEAPONS.md) |
@@ -219,6 +219,17 @@ An earlier solo build logged missing lookups for the map-specific media table, v
 
 ## 5. Playtest checklist
 
+The event update ran in a private Windows map with the V3 geometry, lighting and navigation. Scripted scenes at 1920×1080 showed all 59 results. Crossfire showed its warning only. Testing teammate damage requires a second player.
+
+Two checks used the same starting positions before and after the fixes.
+
+- **Cardio.** An automated keyboard test held **Use**, then **Forward** through the fifth upgrade. The runner stayed on the belt at 100% and recovered 125% movement speed on release. For a manual check, try leaving sideways and jumping off while other speed effects are active.
+- **Malik.** With eight stations in 1A, the closest station to a repeated hallway spawn moved from 21 to 109 world units away. Across all 14 arrivals on rounds 6, 12 and 18, the shortest distance to a station center was 56 units. This checks spawn positions only. Watch for enemies crossing the non-solid models as they chase a moving player.
+
+Two solo tests at 1920×1200 used the regular dealer and normal round transitions for 30 waves each. Both produced 41 results, with Malik on waves 6, 12, 18, 24 and 30. The first run showed 35 distinct effects and the second showed 33, covering 45 of the 59 between them. The in-game observer found the expected number of effects each wave and no leftover draw panels or active draw entries afterward.
+
+The tests used invulnerability, open gates, reduced zombie counts, shorter breaks and scripted kills. The test scripts are separate from the map. Survival balance, networking and manual controls still need the playtests below.
+
 1. **Solo start.** Spawn in the lounge of 1A. Verify Quick Revive, the first wall buy, normal score changes, ammunition, power-ups and round progression.
 2. **Progression.** Try both first purchases in separate matches. Check insufficient points, the exact debit, simultaneous purchase attempts, panel motion and two-way traversal. Verify that glass blocks movement before purchase, the whole three-panel partition retracts together and ground-floor doors stay clear of the apartments above. The [door table](markers.md) lists the costs.
 3. **AI.** Lead groups of three or more zombies through the 1A and 1B entrances in each direction. Watch for queues on both sides and along the 1A bathroom-to-lounge route. Open the courtyard and keep the garage shutter shut. Draw a ground-floor zombie onto the upper landing, then lead an upstairs zombie downstairs. Repeat from inside each upstairs apartment. Try the fire escape separately with the courtyard doors shut. Check both sides of every door, the undercroft, narrow bathroom entries and the car. Watch for stalled or invisible final zombies.
@@ -230,6 +241,9 @@ An earlier solo build logged missing lookups for the map-specific media table, v
 9. **Draws and movement.** Check one, two and three simultaneous results. Test a powered and unpowered shop and a temporary effect over a round transition. Jump at the glass coffee table, lounger and desk chairs from the adjacent furniture. Check that teammates can revive beside them.
 10. **Wunderfizz.** Before power, check that you can review perks but cannot buy. Turn the power on and test two players holding Use at the same time. Each player should pay once, receive an unowned perk and see its description. Check insufficient funds, a power outage, Quick Revive’s solo limit, downs, revivals and respawn. Use the [field guide](PERKS.md) to check the combat effects.
 11. **Jukebox.** Check the [selector](#jukebox) with zero, one and several installed tracks. Verify that the playlist wraps in both directions and controls only the activating player’s sound. Test switching tracks, natural completion, stopping, late joining and ending a match.
+12. **Result cards and displays.** Check that the rolling names stay anchored and the wheel settles into a readable card for each draw. Check all three positions with food, water and temperature active and a side game open. Look for missing or overlapping digits, blank panels, and cards that survive a round change. Repeat at a second resolution and on a remote client.
+13. **Moving props.** Follow the tram and taxi from the side and check the braking and wheel contact. Try the patrol route after the tracks appear. Check that the slot reels and dice stop on the result shown on the display. Step off the treadmill sideways, then verify that normal movement returns. Try moving the crosshair between nearby stations while holding **Use** and check for duplicate purchases.
+14. **Crowded rooms.** With food, water, heat and the other stations installed, approach Quick Revive from both sides. Check the landing inside each window in 1A as zombies climb through. At the laundry, aim at the reels and then the neighboring controls. Verify that the prompt and the purchase follow the machine you chose. During a Malik round, watch the space beside the bed and the sink as dogs appear.
 
 ## Local alignment overrides
 

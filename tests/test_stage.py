@@ -15,7 +15,8 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import art_assets, build_windows, entries, iwmap, malik, music_assets, stage, weapon_assets
+from tools import (art_assets, build_windows, entries, event_cards, event_finishes,
+                   iwmap, malik, music_assets, playing_cards, stage, weapon_assets)
 from tools import stage_map as maps
 from tools import stage_markers as markers
 
@@ -388,6 +389,11 @@ class Staging(unittest.TestCase):
         self.assertEqual(body.count(b"level.dog_setup_func"), 1)
         for name in art_assets.RUNTIME_MODELS:
             self.assertEqual(body.count(f'#precache( "model", "{name}" );'.encode()), 1)
+        zone = (self.root / stage.ZONE).read_text().splitlines()
+        for name in event_cards.MATERIALS:
+            self.assertEqual(body.count(f'#precache( "material", "{name}" );'.encode()), 1)
+            self.assertEqual(zone.count("material," + name), 1)
+            self.assertEqual(zone.count("image," + event_cards.image_name(name)), 1)
         client = (self.root / stage.CSC).read_bytes()
         self.assertEqual(client, stage.repack(stage.patch_csc(stage.unpack(dummy_client())), dummy_client()))
         for script in (client, body):
@@ -433,10 +439,25 @@ class Staging(unittest.TestCase):
         self.assertIn(malik.COAT, actor)
         self.assertIn(malik.TRIM, actor)
         self.assertEqual((self.root / stage.ZONE).read_text().count(f"xmodel,{malik.MODEL}\n"), 1)
+        # The ranks share a single piece of print artwork. Only effects
+        # with bespoke skins should emit a model-specific texture.
+        bespoke = {name + "_paint.tif" for group in art_assets.RUNTIME
+                   for name, _, image, _ in group.assets()
+                   if image is not event_finishes.atlas() and image is not playing_cards.atlas()}
+        self.assertTrue({"nb_m_sand_paint.tif", "nb_m_water_paint.tif"} <= bespoke)
+        self.assertNotIn("nb_m_rank_01_paint", gdt)
+        for i in range(1, 14):
+            self.assertEqual(gdt.count(f'"nb_m_rank_{i:02d}" ( "xmodel.gdf" )'), 1)
+        for stem in (event_finishes.COLOR, event_finishes.NORMAL, playing_cards.MATERIAL):
+            path = self.root / art_assets.TEXTURES / (stem + ".tif")
+            self.assertEqual(path.read_bytes(), (event_finishes.ART / path.name).read_bytes())
+            self.assertEqual(gdt.count('\\' + path.name + '"'), 1)
         self.assertEqual(
             {p.name for p in (self.root / art_assets.TEXTURES).glob("*.tif")},
             {p.name for p in (ROOT / "art/textures").glob("*.tif")}
-            | {name + "_paint.tif" for name in art_assets.RIGID_PROPS}
+            | {p.name for p in event_finishes.ART.glob("*.tif")}
+            | {p.name for p in event_cards.ART.glob("*.tif")}
+            | bespoke
             | {name + ".tif" for name in weapon_assets.ICONS}
             | {name + ".tif" for name in (malik.COAT, malik.NORMAL, malik.TRIM)},
         )

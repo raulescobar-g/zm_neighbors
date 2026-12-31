@@ -18,10 +18,11 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 if __package__:
-    from . import art_assets, iwmap, music_assets, perks, rolls, stage_map, weapon_assets
+    from . import art_assets, event_cards, iwmap, music_assets, perks, rolls, stage_map, weapon_assets
     from . import stage_markers as markers
 else:
     import art_assets
+    import event_cards
     import iwmap
     import music_assets
     import perks
@@ -129,6 +130,7 @@ def scripts():
         _function(_mask(part), entry)
         parts.append(part.rstrip())
     parts.append(rolls.script())
+    parts.append(event_cards.spinner_script())
     parts.append(perks.script())
     parts.append(music_assets.script(PROJECT))
     data = markers.read_json(PROJECT / "data/gameplay.json")
@@ -215,8 +217,10 @@ def patch_gsc(source):
     assignments = _mask(source[start:end], strings=False)
     _one(assignments, rf'\b{manage[1]}\s*\[\s*0\s*\]\s*=\s*"start_zone"\s*;', "initial start_zone")
     _, zone_end = _function(code, callback[1])
+    precache = "".join(f'\n#precache( "model", "{name}" );' for name in art_assets.RUNTIME_MODELS)
+    precache += "".join(f'\n#precache( "material", "{name}" );' for name in event_cards.MATERIALS)
     edits = [
-        (last_import.end(), "".join(f'\n#precache( "model", "{name}" );' for name in art_assets.RUNTIME_MODELS)),
+        (last_import.end(), precache),
         (
             start + init.start(),
             "level.dog_rounds_allowed = true;\n    level.dog_setup_func = &neighbors_malik;\n    ",
@@ -234,6 +238,8 @@ def patch_zone(source):
     active = _mask(source, strings=False).replace("\\", "/")
     resources = [
         *(("xmodel", name) for name in art_assets.RUNTIME_MODELS),
+        *(("image", event_cards.image_name(name)) for name in event_cards.MATERIALS),
+        *(("material", name) for name in event_cards.MATERIALS),
         ("stringtable", weapon_assets.TABLE),
         *(("image", name) for name in weapon_assets.ICONS),
         *(("weapon", name) for name in weapon_assets.WEAPONS),

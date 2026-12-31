@@ -22,6 +22,32 @@ The [converter](../tools/art_assets.py) accepts a single named object per file, 
 
 Format references include the [Blender CoD binary reader](https://github.com/CoDEmanX/blender-cod/blob/master/io_scene_cod/PyCoD/xbin.py), a [public BO3 asset table](https://github.com/janoantelo7/zm_montecalo/blob/main/source_data/zm_montecalo_assets.gdt) and the [Radiant brush conventions](https://github.com/hetri-courses/mcp-radiant). These are references only. The project build uses Python’s standard library.
 
+## Event models and HUD art
+
+The [shared mesh builder](../tools/event_mesh.py) makes bevels, tapered parts, bent tubing and round profiles for the [mixed](../tools/mixed_props.py), [adverse](../tools/roll_props.py) and [city](../tools/hazard_props.py) events. Work in map units and preserve each pivot. A reel spins around its own center, the tram sits on the rails and a toll arm rotates at its hinge. Moving pieces are separate rigid meshes. The server gives the engine a destination and duration so it can interpolate between script updates.
+
+The [finish assignments](../tools/event_finishes.py) split each mesh by surface at conversion time. Brass, steel, lacquer, rubber, timber, cloth and stone have different highlight widths. Indicator lamps use separate emissive surfaces. The [event textures](../art/events/) combine the credited apartment scans with generated wear, brushed metal, a soft contact patch and a wraparound glass tint. The reflections painted on vehicle glass and the darkening under machine bases are approximations. Transparent effects such as snow, steam and rain have their own UVs and alpha masks.
+
+Each [result card](../art/rolls/) contains a studio render, a title, a short instruction and rarity trim. The illustrated deck uses the in-game prop meshes plus [purpose-built miniatures](../tools/card_details.py) for effects without a single recognizable object. The ball and wheel turn independently during the preview. A settled card uses one HUD element. Food, water, temperature and game scores use separate live numeric fields so changing totals need no new strings.
+
+Five [screen masks](../tools/bake_lenses.py) shape the light falloff during night, Red Moon, fog, snow and the caffeine rush. The snow mask grows ice crystals around the perimeter while individual flakes move through the scene. The masks leave the crosshair area clearer. Time changes and power cuts reuse the same layer so a change of state can fade across the scene. The map keeps its daylight bake throughout.
+
+The [blackjack cards](../tools/playing_cards.py) share one printed sheet. Each rank maps the same rounded mesh to a different face, with a common reverse and edges. Suits are decorative. The dealer uses the rank drawn for the score to select each model. The raised felt keeps the faces clear of the table when the client rounds a resting position to whole units.
+
+### Regenerate the artwork
+
+The game build reads the committed TIFFs using only the Python standard library. The optional authoring steps below use Blender with Cycles, Pillow, NumPy and a local variable Noto Sans font with weight and width axes. Run from the repository root. Replace the font path with your own.
+
+```sh
+python3 tools/bake_event_finishes.py
+python3 tools/bake_playing_cards.py --font /path/to/NotoSans.ttf
+blender --background --factory-startup --python-exit-code 1 --python tools/render_event_art.py
+python3 tools/bake_roll_cards.py --font /path/to/NotoSans.ttf
+python3 tools/stage.py --check
+```
+
+The renders go to `build/roll-icons/`. Keep a full set there for the final bake. For a partial rerender, append `-- M04 M22` to the Blender command to redraw just the slot machine and dice table, or `-- wheel` for the preview. Changing a title, instruction, rarity or score label requires rebaking the cards. The [manifest check](../tools/event_cards.py) rejects stale captions or mismatched art. A mesh change also needs an updated render if that prop appears on a card.
+
 ## Permanent cabinets
 
 [The cabinet generator](../tools/cabinet_props.py) creates two painted models. The soda machine has a carousel of eight bottles, twin coils and a raised question mark. The kitchen jukebox has a walnut arch, selector keys, a fluted grille and a grooved record. They use separate clip brushes and appear once each, independent of round effects.

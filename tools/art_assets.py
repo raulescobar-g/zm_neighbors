@@ -14,13 +14,17 @@ import zlib
 from pathlib import Path
 
 if __package__:
-    from . import cabinet_props, hazard_props, iwmap, malik, mixed_props, roll_props, stage_map, stage_markers
+    from . import (cabinet_props, event_cards, event_finishes, hazard_props, iwmap, malik,
+                   mixed_props, playing_cards, roll_props, stage_map, stage_markers)
 else:
     import cabinet_props
+    import event_cards
+    import event_finishes
     import hazard_props
     import iwmap
     import malik
     import mixed_props
+    import playing_cards
     import roll_props
     import stage_map
     import stage_markers
@@ -28,6 +32,16 @@ else:
 RUNTIME = (mixed_props, roll_props, hazard_props, cabinet_props)
 RIGID_PROPS = tuple(name for group in RUNTIME for name in group.MODELS)
 RUNTIME_MODELS = (malik.MODEL, *RIGID_PROPS)
+
+# Thin effects, airborne particles, floor indicators and sky objects should
+# never project opaque rectangles or pools of darkness across the map.
+NO_SHADOW = {
+    "nb_m_rain", "nb_m_water", "nb_m_sand", "nb_m_pour", "nb_flakes", "nb_twister",
+    "nb_breach", "nb_breach_fall", "nb_cab_flash", "nb_c_flame", "nb_c_steam",
+    "nb_c_vapor", "nb_c_bolt", "nb_c_refuge", "nb_c_well", "nb_c_moon",
+    "nb_c_fissure", "nb_c_dish", "nb_c_stripes", "nb_c_tread",
+    "nb_c_fissure_rug", "nb_c_fissure_runner", "nb_c_refuge_bedroom", "nb_c_refuge_hall",
+}
 
 GDT = "source_data/zm_neighbors_props.gdt"
 MODELS = "model_export/zm_neighbors"
@@ -376,7 +390,7 @@ def _model_entry(name, slots, *, animated=False):
         dropLOD="Auto",
         lodPresets="custom",
         highLodDist=0,
-        noCastShadow=int(name in {"nb_m_rain", "nb_m_water", "nb_m_sand", "nb_flakes"}),
+        noCastShadow=int(name in NO_SHADOW),
     )
 
 
@@ -440,6 +454,82 @@ def _check_tiff(name, payload, *, alpha=False):
                 raise ValueError(f"Invalid TIFF stream at strip {i}: {name}")
         if len(data) != expected:
             raise ValueError(f"Wrong TIFF strip size at strip {i}: {name}")
+
+
+def runtime_assets(reserved=()):
+    """Convert the complete live event set, checking each shared image only once."""
+    models, textures, materials = {}, {}, {}
+    for group in RUNTIME:
+        for name, obj, image, spec in group.assets():
+            if name in models or name in reserved:
+                raise ValueError(f"Reserved asset name: {name}")
+            if image is event_finishes.atlas():
+                obj, bindings = event_finishes.bind(name, obj, spec)
+                obj, bindings = event_finishes.with_contact(name, obj, bindings)
+                if event_finishes.COLOR not in textures:
+                    textures[event_finishes.COLOR] = image
+                    textures[event_finishes.NORMAL] = event_finishes.normal_map()
+                for binding in bindings.values():
+                    color = binding["color"]
+                    if color not in textures:
+                        textures[color] = (event_finishes.ART / (color + ".tif")).read_bytes()
+            else:
+                paint = name + "_paint"
+                if name.startswith("nb_m_rank_"):
+                    # All thirteen ranks use the same printed sheet. Only
+                    # the face UVs differ between the rigid XModels.
+                    obj = obj.replace("usemtl " + paint + "\n", "usemtl " + playing_cards.MATERIAL + "\n")
+                    paint = playing_cards.MATERIAL
+                if textures.setdefault(paint, image) != image:
+                    raise ValueError(f"Conflicting event texture: {paint}")
+                bindings = {paint: {**spec, "color": paint}}
+            for key, binding in bindings.items():
+                if materials.setdefault(key, binding) != binding:
+                    raise ValueError(f"Conflicting event finish: {key}")
+            binary, slots, _ = xmodel(obj, name, bindings)
+            models[name] = binary, slots
+    if tuple(models) != RIGID_PROPS:
+        raise ValueError("Runtime model set differs from the precache list")
+    images, entries = _surfaces(materials)
+    if images.keys() != textures.keys():
+        raise ValueError("Runtime textures differ from the material bindings")
+    conflicts = (images.keys() | materials.keys()) & (set(reserved) | models.keys())
+    if conflicts:
+        raise ValueError(f"Reserved event name: {sorted(conflicts)}")
+    files, definitions = {}, []
+    for name, (normal, alpha) in sorted(images.items()):
+        _check_tiff(name, textures[name], alpha=alpha)
+        files[f"{TEXTURES}/{name}.tif"] = textures[name]
+        definitions.append(_image(name, normal, alpha=alpha))
+    definitions.extend(entries)
+    for name, (binary, slots) in models.items():
+        files[f"{MODELS}/{name}.XMODEL_BIN"] = binary
+        definitions.append(_model_entry(name, slots))
+    # One 2D surface per final result keeps the client HUD below its visible
+    # element limit even on a three-roll round with active supply meters.
+    claimed = set(reserved) | models.keys() | images.keys() | materials.keys()
+    for name, pixels in event_cards.textures():
+        _asset(name)
+        image = _asset(event_cards.image_name(name))
+        if name in claimed or image in claimed:
+            raise ValueError(f"Reserved event HUD name: {name}")
+        claimed.update((name, image))
+        _check_tiff(name, pixels, alpha=True)
+        path = f"{TEXTURES}/{name}.tif"
+        files[path] = pixels
+        definitions.append(_entry(
+            image, "image", baseImage=path.replace("/", "\\"), imageType="Texture",
+            type="image", semantic="2d", coreSemantic="Linear4ch",
+            compressionMethod="uncompressed", noPicMip=1, streamable=0,
+            clampU=1, clampV=1, mipMode="Average", mipBase="1/1",
+        ))
+        definitions.append(_entry(
+            name, "material", materialCategory="2d", materialType="2d_blend",
+            # The native material importer requires a surface even for UI.
+            surfaceType="plastic", colorMap=image, template="material.template", usage="<not in editor>",
+        ))
+    count = len(event_cards.MATERIALS)
+    return files, definitions, len(materials) + count, len(images) + count
 
 
 def convert(project: Path, art):
@@ -510,28 +600,14 @@ def convert(project: Path, art):
     definitions.append(_model_entry(malik.MODEL, (malik.COAT, malik.TRIM), animated=True))
     files[f"{MODELS}/{malik.MODEL}.XMODEL_BIN"] = labrador_model()
     models.add(malik.MODEL)
-    dynamic = []
-    for group in RUNTIME:
-        for name, obj, image, spec in group.assets():
-            paint = name + "_paint"
-            if name in models or paint in images or paint in materials:
-                raise ValueError(f"Reserved asset name: {name}")
-            models.add(name)
-            dynamic.append(name)
-            alpha = spec.get("sheer", False)
-            _check_tiff(paint, image, alpha=alpha)
-            binary, slots, _ = xmodel(obj, name, {paint})
-            files[f"{MODELS}/{name}.XMODEL_BIN"] = binary
-            files[f"{TEXTURES}/{paint}.tif"] = image
-            _, surfaces = _surfaces({paint: {**spec, "color": paint}})
-            definitions.extend([_image(paint, False, alpha=alpha), *surfaces, _model_entry(name, slots)])
-    if tuple(dynamic) != RIGID_PROPS:
-        raise ValueError("Runtime model set differs from the precache list")
+    additions, entries, surfaces, maps = runtime_assets(models | images.keys() | materials.keys() | lab_images.keys())
+    files.update(additions)
+    definitions.extend(entries)
     files[GDT] = "\n".join(["{", *definitions, "}", ""]).replace("\n", "\r\n").encode("ascii")
     print(
         f"Art OK: {len(catalog)} props, {len(placed)} rigid models, {total:,} source triangles, "
-        f"one animated Lab, {len(dynamic)} rigid runtime props, "
-        f"{len(materials) + len(lab_materials) + len(dynamic)} materials, "
-        f"{len(images) + len(lab_images) + len(dynamic)} images."
+        f"one animated Lab, {len(RIGID_PROPS)} rigid runtime props, "
+        f"{len(materials) + len(lab_materials) + surfaces} materials, "
+        f"{len(images) + len(lab_images) + maps} images."
     )
     return files

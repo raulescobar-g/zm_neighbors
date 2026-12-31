@@ -5,10 +5,10 @@ from __future__ import annotations
 import math
 
 if __package__:
-    from . import mixed_props, roll_props
+    from . import event_finishes, event_mesh
 else:
-    import mixed_props
-    import roll_props
+    import event_finishes
+    import event_mesh
 
 MODELS = ("nb_wunderfizz", "nb_jukebox")
 
@@ -99,8 +99,8 @@ def _fizz(m):
 
 def assets():
     for i, builder in enumerate((_fizz, _jukebox)):
-        mesh = mixed_props.Mesh()
+        mesh = event_mesh.Mesh()
         builder(mesh)
         name = MODELS[i]
-        texture = roll_props._finish(mixed_props._paint, 1410 + i, 128)
+        texture = event_finishes.atlas()
         yield name, mesh.obj(name), texture, {"surface": "metal", "emission": .42}

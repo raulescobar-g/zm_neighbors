@@ -33,6 +33,10 @@ function nb_adjust_speed()
     if ( IsDefined( self.nb_perk_speed ) )
         scale *= self.nb_perk_speed;
     scale = Min( 2.3, Max( 0.01, scale ) );
+    // Running against the moving belt is a temporary physical constraint.
+    // Keep the player's earned speed intact for the first step off it.
+    if ( IsDefined( self.nb_m_on_belt ) )
+        scale = 0.01;
     if ( !IsDefined( self.nb_speed_set ) || scale != self.nb_speed_set )
     {
         self SetMoveSpeedScale( scale );
