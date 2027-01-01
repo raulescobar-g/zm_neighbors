@@ -4,9 +4,9 @@
 
 **Playing with friends?** Open the Workshop link from the host and click **Subscribe**. Once the download finishes, launch BO3 and select **Zombies → Private Game → Change Map → Apartment Roulette**. Everyone in the party needs the same map. See the [player instructions](docs/INSTALL.md#play-a-workshop-copy).
 
-**V3 is on the unlisted Workshop item.** Existing subscribers keep the same link. The Windows release passed compilation, high-quality lighting export, navigation checks and linking. All 11 files downloaded by Steam matched the upload.
+**The V3 event update is live on the same unlisted Workshop item.** Close BO3 and let Steam finish updating before you join a lobby. Look for the illustrated cards on the first draw in round 2. All 11 files downloaded by Steam matched the release package.
 
-**This source is ahead of the Workshop release.** All 59 results now have illustrated cards. The update also revises the event models, motion and interaction prompts. A private Windows build showed all 59 results in scripted solo scenes. Two [30-round tests](docs/INSTALL.md#5-playtest-checklist) covered 82 random results and ten Malik rounds. Unassisted survival and co-op testing, including friendly fire, are still pending.
+All 59 results have illustrated cards and instructions. The update also revises the event models, motion and interaction prompts. A private Windows build showed all 59 results in scripted solo scenes. Two [30-round tests](docs/INSTALL.md#5-playtest-checklist) covered 82 random results and ten Malik rounds. Unassisted survival and co-op testing, including friendly fire, are still pending.
 
 ## Find your way around
 
